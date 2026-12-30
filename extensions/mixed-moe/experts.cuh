@@ -375,6 +375,8 @@ struct Wave {
 };
 using ExpertWave=Wave<16>;
 using PrefillWave=Wave<64>;
+using SlabWave=Wave<224>;
+static_assert(SlabWave::limit<=UINT8_MAX && sizeof(SlabWave)<32000);
 static_assert(sizeof(ExpertWave)<3584);
 static_assert(sizeof(PrefillWave)<32000);
 
@@ -404,7 +406,7 @@ struct RouteGroups {
     static constexpr unsigned width=4;
     unsigned count=0;
     bool aligned=true;
-    uint8_t start[PrefillWave::limit+1]{};
+    uint8_t start[SlabWave::limit+1]{};
     template<unsigned N>
     RouteGroups(const Wave<N>& wave,unsigned n) {
         for (unsigned i=0;i<n;) {
@@ -520,10 +522,20 @@ struct RoutedRows {
     const unsigned width;
     Buffer<float> values, weights, pair, rounded;
     Buffer<__nv_bfloat16> mid;
+    float* borrowed=nullptr;
     RoutedRows(unsigned rows, unsigned n, unsigned topk,unsigned intermediate)
         : capacity(rows),hidden(n),k(topk),width(intermediate),values(elements(rows,n,topk)),
           weights(size_t(rows)*(size_t(k)+1)),pair(2ull*ExpertWave::limit*width),
           rounded(ExpertWave::limit*std::max(2ull*hidden,1ull*width)),mid(ExpertWave::limit*width) {}
+
+    // The readout runs after all routed layers on the same stream. Its
+    // unused storage can hold the two projection matrices while rounded
+    // holds the BF16 intermediate. No increase in the worker memory grant.
+    void borrow_readout(float* buffer,size_t floats) {
+        const size_t needed=size_t(SlabWave::limit)*width;
+        const size_t available=ExpertWave::limit*std::max(2ull*hidden,1ull*width);
+        borrowed=(floats>=2*needed && 2*available>=needed) ? buffer : nullptr;
+    }
 
     // BF16 projections never read rounded activations. In a wide wave,
     // reuse that space for both FP32 projections and the old pair storage
@@ -541,12 +553,14 @@ struct RoutedRows {
     template<bool a4,unsigned N>
     void run(const Wave<N>& wave,unsigned count,const __nv_bfloat16* x) {
         constexpr bool wide=N==PrefillWave::limit;
-        static_assert(N==ExpertWave::limit || (wide && !a4));
+        constexpr bool slab=N==SlabWave::limit;
+        static_assert(N==ExpertWave::limit || ((wide || slab) && !a4));
         static_assert(PrefillWave::limit*sizeof(__nv_bfloat16)<=2*ExpertWave::limit*sizeof(float));
-        if (!count || count>N || (wide && !fits_prefill()))
+        if (!count || count>N || (slab && !borrowed) || (wide && !fits_prefill()))
             throw std::invalid_argument("invalid routed wave size");
-        auto projections=wide ? rounded.data() : pair.data();
-        auto intermediate=wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
+        auto projections=slab ? borrowed : wide ? rounded.data() : pair.data();
+        auto intermediate=slab ? reinterpret_cast<__nv_bfloat16*>(rounded.data()) :
+                          wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
         // All jobs share the input base. Check vector alignment once
@@ -830,9 +844,9 @@ public:
             }
             flush();
         };
-        if (scratch.prefer_wide(rows,count_,a4))
-            dispatch(PrefillWave{});
-        else dispatch(ExpertWave{});
+        if (!scratch.prefer_wide(rows,count_,a4)) dispatch(ExpertWave{});
+        else if (scratch.borrowed && cache_.replaceable()>=SlabWave::limit) dispatch(SlabWave{});
+        else dispatch(PrefillWave{});
         if (single) {
             // Launch arguments carry one row directly, avoiding a blocking
             // H2D between the independent shared and routed branches.

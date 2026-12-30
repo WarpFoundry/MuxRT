@@ -711,6 +711,53 @@ int main(int argc,char** argv) try {
             throw std::runtime_error("short scratch accepted");
         } catch (const std::invalid_argument&) {}
     }
+    // Compare readout reuse with independent jobs. A final partial batch
+    // must leave both the inactive slots and readout guard words intact.
+    {
+        const std::string key="model.language_model.layers.19.mlp.experts.";
+        auto first=wide.acquire(key+"0.",0);
+        auto second=wide.acquire(key+"1.",1);
+        constexpr unsigned limit=SlabWave::limit;
+        constexpr unsigned words=2*limit*512;
+        RoutedRows routes((limit+7)/8,2048,8,512);
+        Buffer<float> readout(words+2);
+        SlabWave wave{};
+        for (unsigned i=0;i<limit;++i) {
+            auto& job=wave.jobs[i];
+            job={i%9<6 ? first : second,(i*3)%rows,(i*5)%limit};
+            ExpertWave one{};
+            one.jobs[0]={job.expert,job.row,job.slot};
+            routes.run<false>(one,1,batch_input.data());
+        }
+        Vec expected(limit*2048),actual(expected.size());
+        checked(cudaMemcpy(expected.data(),routes.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+        routes.borrow_readout(readout.data()+1,words-1);
+        try {
+            routes.run<false>(wave,limit,batch_input.data());
+            throw std::runtime_error("short readout accepted");
+        } catch (const std::invalid_argument&) {}
+        routes.borrow_readout(readout.data()+1,words);
+        for (unsigned n : {1u,63u,65u,limit-1,limit}) {
+            checked(cudaMemset(readout.data(),0xff,(words+2)*sizeof(float)));
+            checked(cudaMemset(routes.values.data(),0xff,limit*8192));
+            routes.run<false>(wave,n,batch_input.data());
+            checked(cudaMemcpy(actual.data(),routes.values.data(),limit*8192,cudaMemcpyDeviceToHost));
+            for (unsigned i=0;i<limit;++i) {
+                size_t j=wave.jobs[i].slot*2048;
+                if (i<n) {
+                    if (std::memcmp(actual.data()+j,expected.data()+j,8192))
+                        throw std::runtime_error("readout reuse changed results");
+                } else if (!std::all_of(actual.begin()+j,actual.begin()+j+2048,
+                            [](float v){ return std::isnan(v); }))
+                    throw std::runtime_error("inactive route overwritten");
+            }
+            for (unsigned i : {0u,1+2*n*512}) {
+                unsigned bits;
+                checked(cudaMemcpy(&bits,readout.data()+i,sizeof(bits),cudaMemcpyDeviceToHost));
+                if (bits!=~0u) throw std::runtime_error("readout overrun");
+            }
+        }
+    }
     SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
     // Cross the density threshold and a partial wave using identical
     // per-token routes. The two-slot cache must flush before any reuse.

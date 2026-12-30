@@ -113,6 +113,7 @@ public:
         ple_=std::make_unique<PLE>(loader,base+"layers.1.ple.",text);
         final_=std::make_unique<Mixer>(loader,base+"hyper_connection_mixer.",false);
         head_=loader.mx("lm_head",248320,2048);
+        routed_.borrow_readout(logits_.data(),head_.rows);
         std::vector<uint8_t>().swap(staging_);
     }
     const ExpertCache& cache() const { return cache_; }

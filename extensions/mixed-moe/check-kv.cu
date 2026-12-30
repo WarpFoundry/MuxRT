@@ -90,11 +90,42 @@ template<int D> static void check_conv() {
     }
 }
 
+// Frozen single-row reference from before the span-local state optimization.
+__global__ void serial_delta(float* state,const B* qkv,const float* a,const float* b,
+                           const B* log_rate,const B* bias,const B* scale,const float* z,B* out,unsigned rows) {
+    int h=blockIdx.x,i=threadIdx.x,ch=h*128+i;
+    __shared__ float q[128],k[128];
+    float* col=state+h*16384+i;
+    for (unsigned row=0;row<rows;++row) {
+        float u=float(qkv[(h/2)*128+i]),v=float(qkv[2048+(h/2)*128+i]);
+        float nq=rsqrtf(block_sum<128>(u*u)+1.e-6f);
+        float nk=rsqrtf(block_sum<128>(v*v)+1.e-6f);
+        q[i]=u*nq*rsqrtf(128.f);
+        k[i]=v*nk;
+        __syncthreads();
+        float r=round_bf(a[h])+float(bias[h]);
+        float decay=expf(-expf(float(log_rate[h]))*(fmaxf(r,0.f)+log1pf(expf(-fabsf(r)))));
+        float predicted=0;
+        for (int j=0;j<128;++j) predicted+=k[j]*(col[128*j]*decay);
+        float correction=(float(qkv[4096+ch])-predicted)*round_bf(sigmoid(round_bf(b[h])));
+        float value=0;
+        for (int j=0;j<128;++j) {
+            float next=col[128*j]*decay+k[j]*correction;
+            col[128*j]=next;
+            value+=q[j]*next;
+        }
+        value=round_bf(value);
+        float norm=rsqrtf(block_sum<128>(value*value)/128+1.e-6f);
+        float gate=round_bf(z[ch]);
+        out[ch]=__float2bfloat16(round_bf(float(scale[i])*round_bf(value*norm))*sigmoid(gate));
+        qkv+=8192; a+=32; b+=32; z+=4096; out+=4096;
+    }
+}
 // Compare every output and the entire FP32 recurrence across changing grants.
 static void check_delta() {
     constexpr unsigned matrix=32*128*128;
-    Buffer<float> tiled(matrix),serial(matrix),rates(32*tile_rows),biases(32*tile_rows),z(4096*tile_rows);
-    Buffer<B> qkv(8192*tile_rows),params(192),actual(4096*tile_rows),expected(4096*tile_rows);
+    Buffer<float> tiled(matrix),serial(matrix),rates(32*grid_rows),biases(32*grid_rows),z(4096*grid_rows);
+    Buffer<B> qkv(8192*grid_rows),params(192),actual(4096*grid_rows),expected(4096*grid_rows);
     unsigned seed=17;
     auto fill=[&](auto& d,size_t n) {
         using T=std::remove_pointer_t<decltype(d.data())>;
@@ -108,7 +139,7 @@ static void check_delta() {
     fill(tiled,matrix);
     checked(cudaMemcpy(serial.data(),tiled.data(),matrix*sizeof(float),cudaMemcpyDeviceToDevice));
     fill(params,192);
-    for (unsigned rows=tile_rows;rows>0;--rows) {
+    for (unsigned rows:{grid_rows,64u,32u,16u,8u,7u,6u,5u,4u,3u,2u,1u}) {
         fill(qkv,8192*rows);
         fill(z,4096*rows);
         fill(rates,32*rows);
@@ -117,7 +148,7 @@ static void check_delta() {
         delta_span<<<32,128>>>(tiled.data(),qkv.data(),rates.data(),biases.data(),
                                       p,p+32,p+64,z.data(),actual.data(),rows);
         for (unsigned i=0;i<rows;++i)
-            delta_span<<<32,128>>>(serial.data(),qkv.data()+8192*i,rates.data()+32*i,
+            serial_delta<<<32,128>>>(serial.data(),qkv.data()+8192*i,rates.data()+32*i,
                 biases.data()+32*i,p,p+32,p+64,z.data()+4096*i,expected.data()+4096*i,1);
         size_t n=4096*rows;
         if (std::memcmp(readback(actual,n).data(),readback(expected,n).data(),n*sizeof(B)) ||

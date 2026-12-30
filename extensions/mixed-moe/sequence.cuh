@@ -97,6 +97,10 @@ __global__ void delta_span(float* state,const B* qkv,const float* a,const float*
     int h=blockIdx.x,i=threadIdx.x,ch=h*128+i;
     __shared__ float q[128],k[128];
     float* col=state+h*16384+i;
+    // Load and commit once per span. No other lane reads this column.
+    float column[128];
+    #pragma unroll
+    for (int j=0;j<128;++j) column[j]=col[128*j];
     for (unsigned row=0;row<rows;++row) {
         float u=float(qkv[(h/2)*128+i]),v=float(qkv[2048+(h/2)*128+i]);
         float nq=rsqrtf(block_sum<128>(u*u)+1.e-6f);
@@ -107,12 +111,15 @@ __global__ void delta_span(float* state,const B* qkv,const float* a,const float*
         float r=round_bf(a[h])+float(bias[h]);
         float decay=expf(-expf(float(log_rate[h]))*(fmaxf(r,0.f)+log1pf(expf(-fabsf(r)))));
         float predicted=0;
-        for (int j=0;j<128;++j) predicted+=k[j]*(col[128*j]*decay);
+        #pragma unroll
+        for (int j=0;j<128;++j) predicted+=k[j]*(column[j]*decay);
         float correction=(float(qkv[4096+ch])-predicted)*round_bf(sigmoid(round_bf(b[h])));
         float value=0;
+        #pragma unroll
         for (int j=0;j<128;++j) {
-            float next=col[128*j]*decay+k[j]*correction;
-            col[128*j]=next;
+            // Keep the original rounded correction product when unrolling.
+            float next=fmaf(column[j],decay,__fmul_rn(k[j],correction));
+            column[j]=next;
             value+=q[j]*next;
         }
         value=round_bf(value);
@@ -121,6 +128,8 @@ __global__ void delta_span(float* state,const B* qkv,const float* a,const float*
         out[ch]=__float2bfloat16(round_bf(float(scale[i])*round_bf(value*norm))*sigmoid(gate));
         qkv+=8192; a+=32; b+=32; z+=4096; out+=4096;
     }
+    #pragma unroll
+    for (int j=0;j<128;++j) col[128*j]=column[j];
 }
 
 template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T* result,int stride,int pos,float theta) {

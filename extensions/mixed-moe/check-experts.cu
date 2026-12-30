@@ -6,6 +6,28 @@
 using namespace mixed_moe;
 using Vec=std::vector<float>;
 
+// Compare with the previous arithmetic independently of projection layout.
+// Cover every BF16 activation and E4M3 code at every block-scale byte.
+__global__ void scale_errors(unsigned* failed) {
+    unsigned raw=blockIdx.x*blockDim.x+threadIdx.x;
+    unsigned biased=blockIdx.y;
+    float x=raw<65536 ? float(__ushort_as_bfloat16(static_cast<unsigned short>(raw)))
+                      : e4m3(static_cast<uint8_t>(raw-65536));
+    float ref=ldexpf(x,int(biased)-127);
+    float got=mx_scale(x,biased);
+    if (__float_as_uint(ref)!=__float_as_uint(got) && !(isnan(ref) && isnan(got)))
+        atomicAdd(failed,1u);
+}
+static void check_scales() {
+    Buffer<unsigned> failed(1);
+    checked(cudaMemset(failed.data(),0,sizeof(unsigned)));
+    scale_errors<<<dim3(257,256),256>>>(failed.data());
+    checked(cudaGetLastError());
+    unsigned errors;
+    checked(cudaMemcpy(&errors,failed.data(),sizeof(errors),cudaMemcpyDeviceToHost));
+    if (errors) throw std::runtime_error("MXFP8 scaling mismatches: "+std::to_string(errors));
+}
+
 static void check_ranking() {
     constexpr unsigned rows=6;
     for (unsigned count : {1,31,32,33,255,256}) {
@@ -357,6 +379,7 @@ int main(int argc,char** argv) try {
     if (first_cache.hits()!=1 || first_cache.restores()!=unique.size()-1)
         throw std::runtime_error("first-route failed to retain its first expert");
     check_rounding();
+    check_scales();
     check_ranking();
     for (unsigned n : {32,160,512,2048,8192}) for (unsigned shift : {0,1}) {
         check_quad<Encoding::BF16>(n,shift*2);

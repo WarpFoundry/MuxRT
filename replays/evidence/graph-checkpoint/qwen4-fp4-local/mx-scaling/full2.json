@@ -1,0 +1,23 @@
+[
+  {
+    "tokens": 16,
+    "device_prefill_ms": 185.773086,
+    "ttft_ms": 186.148678,
+    "decode_ms": 261.386818,
+    "decode_tps": 57.38621448002783
+  },
+  {
+    "tokens": 128,
+    "device_prefill_ms": 705.163574,
+    "ttft_ms": 705.590462,
+    "decode_ms": 290.598439,
+    "decode_tps": 51.61762069891917
+  },
+  {
+    "tokens": 512,
+    "device_prefill_ms": 2345.111083,
+    "ttft_ms": 2345.631675,
+    "decode_ms": 315.385549,
+    "decode_tps": 47.560834818084835
+  }
+]

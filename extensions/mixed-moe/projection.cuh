@@ -131,6 +131,14 @@ __device__ inline float e4m3(uint8_t raw) {
     return float(v);
 }
 
+// Both E8M0 block scales and FP32 use bias 127. The smallest factor
+// (2^-127) is a representable subnormal. Preserve the old exponent-128
+// behavior for the reserved byte, even for zero. Round before any FMA.
+__device__ inline float mx_scale(float x,unsigned biased) {
+    if (biased==255) return __fmul_rn(x+x,0x1p127f);
+    return __fmul_rn(x,__uint_as_float(max(biased<<23,1u<<22)));
+}
+
 __device__ inline float e2m1(unsigned nibble) {
     const float mag[8]={0.f,.5f,1.f,1.5f,2.f,3.f,4.f,6.f};
     float x=mag[nibble&7];
@@ -312,7 +320,7 @@ __device__ inline void channel_block(Projection p,const __nv_bfloat16* in,const 
             size_t i=size_t(first+c)*p.cols+j;
             float w;
             if constexpr (kind==Encoding::MXFP8)
-                w=ldexpf(e4m3(p.values[i]),int(p.scales[i/32])-127);
+                w=mx_scale(e4m3(p.values[i]),p.scales[i/32]);
             else w=float(reinterpret_cast<const __nv_bfloat16*>(p.values)[i]);
             #pragma unroll
             for (unsigned b=0;b<tile_rows;++b) sum[c][b]=fmaf(w,x[b],sum[c][b]);

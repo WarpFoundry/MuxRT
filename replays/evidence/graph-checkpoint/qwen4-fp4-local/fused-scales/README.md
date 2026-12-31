@@ -1,5 +1,7 @@
 # GB206 routed scale reads
 
+[Page-edge replay](../route-boundaries/guards.md) tests accesses around these weight pointers with the four deployed functions.
+
 **The direct W4A16 weight reads stay inside their own staging vectors.**
 This narrows the [argument audit](../gb206-replay/operands.md) on the
 verified local Flare core. It does not certify the two engines as

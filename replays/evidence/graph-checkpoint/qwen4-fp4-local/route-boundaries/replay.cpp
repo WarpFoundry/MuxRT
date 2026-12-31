@@ -1,5 +1,6 @@
 // Offline only. Rebind all arguments to private allocations for the pinned GB206 core.
 #include "first-mix/launch.hpp"
+#include "guard.hpp"
 #include <algorithm>
 #include <cmath>
 using Words=std::vector<uint16_t>;
@@ -32,7 +33,8 @@ struct Weights {
     }
 };
 int main(int argc,char** argv) try {
-    if(argc!=4)return 2;
+    const bool guards=argc==5 && std::string(argv[4])=="--guard-scales";
+    if(argc!=4 && !guards)return 2;
     Path core=argv[1],rank=core/"deployments/gb206-tp1-pool/rank-0";
     auto mf=core/"model.safetensors";
     auto data=load(mf.c_str(),"flare.manifest",544672);
@@ -47,13 +49,15 @@ int main(int argc,char** argv) try {
     check(cuDeviceGetAttribute(&sm,CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT,0));
     std::ifstream input(argv[2],std::ios::binary),routes(argv[3],std::ios::binary);
     Weights w;
-    for(unsigned l=0;l<9;l++) for(unsigned n:{128u,256u}) {
+    for(unsigned l=0;l<9;l++) for(unsigned n:{128u,256u,512u,1u}) {
+        if(!guards && (n==512 || n==1))continue;
         Kernel prefix,scatter,fused,sum;
-        unsigned arms=0;
-        unsigned idx=n==128?67:68;
+        unsigned arms=0,function=0;
+        unsigned idx=n==1?48:n==512?69:n==128?67:68;
         graph_summary(mf.c_str(),(rank/"graphs.safetensors").c_str(),true,true,
             [&](const std::string& name,unsigned i,View symbol,View call){
-                if(name!="prefill"+std::to_string(n)+"-no-mtp")return;
+                if(name!=(n==1?"decode1":"prefill"+std::to_string(n)+"-no-mtp"))return;
+                if((n==1 || n==512) && (i<idx || i>idx+1))return;
                 if(symbol.find("demand_and_remap_kernel")!=View::npos && arms<18) {
                     auto args=fields(call,5);
                     require(symbol.find("demand_and_remap_kernel")!=View::npos && args.size()==55,"remap ABI");
@@ -66,29 +70,40 @@ int main(int argc,char** argv) try {
                             scalar(45)==(arms%2?128:0) && scalar(46)==(arms%2?256:128) && scalar(54)==0,"remap policy");
                     ++arms;
                 }
-                if(i<66 || i>idx+1)return;
+                if((n!=1 && i<66) || i>idx+1)return;
+                if(i==idx)function=number(call,1);
                 auto expected=i==idx?"W4A16FusedMoeKernel":i==idx+1?"W4A16TopKSumKernel":
                     i==67?"_pack_topk_routes_sort_kernel":n==128?
                     "_pack_topk_routes_sorted_kernel":"_pack_topk_routes_small_prefix_kernel";
                 require(symbol.find(expected)!=View::npos,"kernel identity");
                 (i==idx?fused:i==idx+1?sum:i==66?prefix:scatter).init(body,payload,symbol,call);
             });
-        require(arms==18 && prefix.fn && (n==128||scatter.fn) && fused.fn && sum.fn,"missing kernel");
+        require(((n==1 || n==512) || (arms==18 && prefix.fn && (n==128||scatter.fn))) && fused.fn && sum.fn,"missing kernel");
         int resident=0;
         check(cuOccupancyMaxActiveBlocksPerMultiprocessor(&resident,fused.fn,fused.block[0],fused.shared));
-        require(fused.grid[0]<=resident*sm && fused.grid[1]==1 && fused.grid[2]==1,"grid barrier capacity");
-        unsigned count=n*8,cap=n==128?2944:6016,blocks=n==128?184:188;
+        require(resident>0 && sm>0 && fused.grid[0]<=unsigned(resident*sm) && fused.grid[1]==1 && fused.grid[2]==1,"grid barrier capacity");
+        unsigned count=n*8,cap=n==512?10112:n==128?2944:6016,blocks=n==512?211:n==128?184:188;
         Memory ids(count*4),pack(1<<17),x(n*4096),coeff(count*4),fc(count*4096),act(count*1024),
                tmp1(32<<20),tmp2(32<<20),locks(4<<20),aux(16<<20),out(n*8192);
         auto p=pack.p,experts=p+cap*4,total=experts+blocks*4,offsets=total+16,extra=offsets+528;
         Words tokens(n*2048);
         std::vector<float> weights(count);
         std::vector<unsigned char> original(count);
-        routes.seekg(((n==128 ? 0 : 39*128)+l*n)*8);
-        input.seekg(((n==128 ? 0 : 39*128)+l*n)*(4096+8*4));
-        require(bool(routes.read(reinterpret_cast<char*>(original.data()),count)),"routes");
-        require(bool(input.read(reinterpret_cast<char*>(tokens.data()),n*4096)),"activations");
-        require(bool(input.read(reinterpret_cast<char*>(weights.data()),count*4)),"coefficients");
+        // Exercise the remaining fused modules on the same frozen rows.
+        // A 512-row batch repeats the 256 rows. Decode uses one row.
+        unsigned span=n==1?128:std::min(n,256u);
+        auto start=(span==128 ? 0 : 39*128)+l*span;
+        routes.seekg(start*8);
+        input.seekg(start*(4096+8*4));
+        unsigned take=std::min(n,span);
+        require(bool(routes.read(reinterpret_cast<char*>(original.data()),take*8)),"routes");
+        require(bool(input.read(reinterpret_cast<char*>(tokens.data()),take*4096)),"activations");
+        input.seekg(start*(4096+8*4)+span*4096);
+        require(bool(input.read(reinterpret_cast<char*>(weights.data()),take*8*4)),"coefficients");
+        if(n==512) {
+            auto repeat=[](auto& v){std::copy_n(v.begin(),v.size()/2,v.begin()+v.size()/2);};
+            repeat(original);repeat(tokens);repeat(weights);
+        }
         check(cuMemcpyHtoD(x.p,tokens.data(),n*4096));
         for(int part:{0,1}){
             w.read(core,part,l);
@@ -126,7 +141,7 @@ int main(int argc,char** argv) try {
                 check(cuMemsetD8(tmp2.p,0,32<<20));
                 check(cuMemsetD8(locks.p,0,4<<20));
                 check(cuMemsetD8(out.p,0,n*8192));
-                fused.run(a,a,a,u,v,fc.p,act.p,fc.p,su,sv,gu,gv,p,experts,total,w.ug.p,0,c,
+                fused.run(a,a,a,u,v,fc.p,act.p,fc.p,su,sv,gu,gv,p,experts,total,gu.p,0,c,
                           tmp1.p,tmp2.p,locks.p,rot,side,side,map,lut,lut,128,0,n);
                 sum.run(Tensor{fc.p,count*2048},Tensor{out.p,n*2048},Tensor{fc.p,count},
                         Tensor{ids.p,count},Tensor{fc.p,1},Tensor{fc.p,1<<18},128,0,n);
@@ -166,8 +181,72 @@ int main(int argc,char** argv) try {
                 owner=owners;
                 return std::make_pair(slots,positions);
             };
-            auto initial=repack();
+            if(n==1) {
+                check(cuMemcpyDtoD(p,ids.p,count*4));
+            } else if(n==512) {
+                constexpr unsigned width=48;
+                std::vector<unsigned> jobs,owners;
+                for(unsigned slot=0;slot<next;slot++){
+                    for(unsigned i=0;i<count;i++)if(unsigned(mapped[i])==slot)jobs.push_back(i);
+                    while(jobs.size()%width)jobs.push_back(count);
+                    owners.resize(jobs.size()/width,slot);
+                }
+                unsigned used=jobs.size();
+                require(used<=cap && owners.size()<=blocks,"512 packing");
+                check(cuMemcpyHtoD(p,jobs.data(),used*4));
+                check(cuMemcpyHtoD(experts,owners.data(),owners.size()*4));
+                check(cuMemcpyHtoD(total,&used,4));
+            }
+            auto initial=(n==1 || n==512)?std::pair<std::vector<int>,std::vector<int>>{}:repack();
             auto ref=evaluate();
+            if(guards) {
+                GuardedScale up,down;
+                // Reconstruct the four adjacent staging vectors, including
+                // the unit inputs from the deployment (not the checkpoint).
+                Memory stage(2048);
+                auto layer=core/("weights/layer-00"+std::to_string(l)+".safetensors");
+                unsigned offset=(l%4==3?30361600:35796992)+part*512;
+                for(unsigned i:{0u,1u}) {
+                    Memory input_gain(512);
+                    input_gain.read(layer,offset-2048+i*1024,512);
+                    float gains[128];
+                    check(cuMemcpyDtoH(gains,input_gain.p,512));
+                    for(float gain:gains) require(gain==1.f,"deployment input scale");
+                    check(cuMemcpyDtoD(stage.p+i*1024,input_gain.p,512));
+                    check(cuMemcpyDtoD(stage.p+i*1024+512,i?w.dg.p:w.ug.p,512));
+                }
+                gu.p=stage.p+512;
+                gv.p=stage.p+1536;
+                require(ref==evaluate(),"adjacent staging changed output");
+                for(unsigned j=0;j<count;++j)if(active[j]!=0) {
+                    auto start=ref.first.begin()+j*2048;
+                    require(std::any_of(start,start+2048,[](auto x){return x&32767;}),"empty active job");
+                }
+                for(unsigned j=0;j<ref.second.size();++j) {
+                    float sum=0;
+                    for(unsigned k=0;k<8;++k) {
+                        uint32_t raw=uint32_t(ref.first[(j/2048*8+k)*2048+j%2048])<<16;
+                        float term;
+                        std::memcpy(&term,&raw,4);
+                        require(std::isfinite(term),"nonfinite job");
+                        sum+=term;
+                    }
+                    uint32_t raw;
+                    std::memcpy(&raw,&sum,4);
+                    unsigned expected=(raw+32767+((raw>>16)&1))>>16;
+                    require(expected==ref.second[j] || !((expected|ref.second[j])&32767),"sum mismatch");
+                }
+                require(std::any_of(ref.second.begin(),ref.second.end(),
+                    [](auto x){return x&32767;}),"empty reference sum");
+                for(bool end:{false,true}) {
+                    gu.p=up.place(w.ug.p,end);
+                    gv.p=down.place(w.dg.p,end);
+                    require(ref==evaluate(),"guarded projection changed");
+                }
+                std::cout<<l<<" "<<n<<" "<<part<<" "<<function<<" "<<next<<" "
+                         <<ref.first.size()<<" "<<ref.second.size()<<std::endl;
+                continue;
+            }
             auto delta=[&](const auto& base,const auto& actual,const auto& moved){
                 unsigned jobs=0,sums=0;
                 for(unsigned j=0;j<base.first.size();j++) if(base.first[j]!=actual.first[j]){

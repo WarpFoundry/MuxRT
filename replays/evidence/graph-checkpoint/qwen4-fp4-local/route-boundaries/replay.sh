@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Offline diagnostic for the verified GB206 build only.
 set -euo pipefail
-[[ $# == 4 ]] || { echo 'expected CORE MODEL LAYOUT DEVELOPMENT.json' >&2; exit 2; }
+guards=()
+if [[ ${1:-} == --guard-scales ]];then guards=("$1");shift;fi
+[[ $# == 4 ]] || { echo 'expected [--guard-scales] CORE MODEL LAYOUT DEVELOPMENT.json' >&2; exit 2; }
 core=$(realpath -e "$1")
 model=$(realpath -e "$2")
 layout=$(realpath -e "$3")
@@ -43,8 +45,9 @@ systemd-run --user --scope --quiet -p MemoryMax=20G -p MemorySwapMax=0 env \
 g++ -std=c++17 -O2 -I.. -I"$tree/src/platform/native/include" -I"$CUDA_HOME/include" \
     replay.cpp -lcuda -l:libzstd.so.1 -o "$g/replay"
 for rep in 1 2 3; do
-    timeout 100 "$g/replay" "$core" "$g/all-layer" "$g/all-ids" >"$g/r$rep"
+    timeout 100 "$g/replay" "$core" "$g/all-layer" "$g/all-ids" "${guards[@]}" >"$g/r$rep"
+    if (( ${#guards[@]} ));then cmp "$g/r$rep" guards.txt;fi
 done
 verify_core
 bash ../verify-input.sh "$model" |cmp - ../first-mix/verified.txt
-cat "$g/"r{1,2,3}
+if (( ${#guards[@]} ));then cat "$g/r1";else cat "$g/"r{1,2,3};fi

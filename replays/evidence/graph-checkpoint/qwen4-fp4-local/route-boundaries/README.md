@@ -1,5 +1,7 @@
 # Expert placement and BF16 sums on GB206
 
+The [scale isolation replay](guards.md) checks all four W4A16 fused functions at fixed placement.
+
 Moving one job across a tile boundary by exchanging it with another job of the same expert can change the partition output. Restoring the layout restored every output bit. The same job swapped within its original tile gave identical results. This isolates a source of variation in the offline replay. It does not establish how many [live answer changes](../request-graphs/) it explains.
 
 ## Scope

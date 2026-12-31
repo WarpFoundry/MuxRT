@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Isolated scale reads](route-boundaries/guards.md) matched adjacent staging for all four GB206 W4A16 fused functions. The original activation reciprocal mismatch remains open.
+
 [Cache audit](cache-bindings/) matched all 30,720 routed projections to the original checkpoint after forced swaps. Flare input calibration remains unresolved.
 
 [Mapped promotions](mapped-promotion/) met all nine timing medians in one 22 GiB comparison. The 512-token prefill and first-token margins were below 1%. Development lost 15 and 12 correct answers from the two Flare passes, 19 distinct questions in total. The reciprocal check is unresolved.

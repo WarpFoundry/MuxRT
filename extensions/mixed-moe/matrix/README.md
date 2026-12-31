@@ -2,6 +2,8 @@
 
 This SM 120a build reproduces the [routed activation experiment](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/routed-activation/) from the current source tree. Use a separate plugin directory. The default build keeps its original execution policy.
 
+The [cache audit](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/cache-bindings/) checks the uniform worker’s routed weights and scales after forced promotions.
+
 ```sh
 e=replays/evidence/graph-checkpoint/qwen4-fp4-local
 bash extensions/mixed-moe/build.sh --experimental-matrix ./matrix-plugins "$e/pinned-preload/plan.json"

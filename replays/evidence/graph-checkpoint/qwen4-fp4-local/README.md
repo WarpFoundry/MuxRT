@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Cache audit](cache-bindings/) matched all 30,720 routed projections to the original checkpoint after forced swaps. Flare input calibration remains unresolved.
+
 [Mapped promotions](mapped-promotion/) met all nine timing medians in one 22 GiB comparison. The 512-token prefill and first-token margins were below 1%. Development still had eight misses common to both reference passes. The reciprocal check is unresolved.
 
 [Paired service and device measurements](fanout-pairs/) missed the 512-token timing gate with a full Flare host pool. MuxRT prefill took 290.66 vs 277.14 ms and TTFT took 289.23 vs 282.92 ms. The smaller 20 GiB scope favored MuxRT. Accuracy and calibration checks remain open.

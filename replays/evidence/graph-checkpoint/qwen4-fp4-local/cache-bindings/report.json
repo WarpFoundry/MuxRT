@@ -1,0 +1,10 @@
+{
+  "experts": 10240,
+  "fixed": 6320,
+  "global_scales": 30720,
+  "input_reciprocals": 30720,
+  "packed_bytes": 18119393280,
+  "pinned_bytes": 6936330240,
+  "projections": 30720,
+  "restored": 3920
+}

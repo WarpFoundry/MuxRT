@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Long prefill matrix scheduling](matrix-prefill/) reduced the 512-token native first step from 611.33 to 452.96 ms. Development accuracy fell from 245 to 234 correct out of 384. The worker keeps its existing dispatch.
+
 [First-layer W4A16 replay](fused-order/) found unchanged expert outputs and partition sums despite 25,108 job moves at 256 tokens. Full-model repeatability remains open.
 
 [Eight-job expert groups](eight-routes/) increased first-step time at 128 and 512 tokens. The 224-job scheduler keeps groups of four.

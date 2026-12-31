@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**长输入矩阵调度（2026-12-31）**　[同一执行计划的原生对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-prefill/)在 512 Token 上将首步耗时中位数从 611.33 降至 452.96 毫秒，主要差异出现在 MXFP8 投影。384 道开发题中答对数从 245 降至 234，漏掉两轮 Flare 均答对的题数从 9 增至 12。拒绝该候选，保留正式路径。未使用保留集。
+
 **专家排列与输出（2026-12-31）**　[首层独立复测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/fused-order/)固定输入和专家分区。256 Token 的 32 次重新排列中，32,768 次任务位置比较有 25,108 次不同，专家输出和分区求和均逐位一致。128 Token 排列及输出均稳定。尚未解释 Flare 整机答案变化，精度和速度验收仍未通过。
 
 **专家分组宽度（2026-12-31）**　[三次原生进程对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/eight-routes/)保持 224 个任务的批次上限。两个八任务候选在 128 和 512 Token 上均慢于四任务原版，270 条请求的生成结果与缓存统计一致。保留四任务分组。

@@ -27,7 +27,9 @@ inline Execution execution(const nlohmann::json& options) {
     using Json=nlohmann::json;
     // A worker compiled with a different arithmetic policy cannot safely
     // consume this descriptor, even when the source and plan match.
-#if defined(MUXRT_EXPERIMENTAL_MATRIX)
+#if defined(MUXRT_UNIFORM_MATRIX)
+    if (options.value("compute_mode",Json{})!="uniform-matrix")
+#elif defined(MUXRT_EXPERIMENTAL_MATRIX)
     if (options.value("compute_mode",Json{})!="experimental-matrix")
 #elif defined(MUXRT_EXPERIMENTAL_GATE_REPLAY)
     if (options.value("compute_mode",Json{})!="experimental-gate-replay")

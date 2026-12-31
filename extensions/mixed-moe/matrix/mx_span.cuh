@@ -2,13 +2,14 @@
 // Included in mixed_moe after Projection and checked. One warp owns
 // the full reduction for its rectangle, independent of input length.
 namespace mx_span {
-template<int M,int N>
+template<int M,int N,int K=0>
 __global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
-    unsigned col=(blockIdx.x*4+threadIdx.x/32)*(M*16);
+    unsigned col=(blockIdx.x*(blockDim.x/32)+threadIdx.x/32)*(M*16);
     if (col>=p.rows) return;
     unsigned row=blockIdx.y*N*8;
-    unsigned g=threadIdx.x%32/4,c=threadIdx.x%4,k=p.cols;
+    unsigned g=threadIdx.x%32/4,c=threadIdx.x%4,k=K?K:p.cols;
     float sums[M][N][4]={};
+    #pragma unroll (K?8:1)
     for (unsigned j=0;j<k/32;++j) {
         unsigned a[M][4],b[N][2],sa[M],sb[N];
         #pragma unroll
@@ -59,6 +60,14 @@ inline bool eligible(Projection p) {
            reinterpret_cast<uintptr_t>(p.values)%4==0;
 }
 inline void apply(Projection p,const uint8_t* x,float* y,unsigned n) {
+    if (uniform_matrix && n==1) {
+        if (p.cols==2048) grid<1,1,2048><<<p.rows/16,32>>>(p,x,y,n);
+        else if (p.cols==4096) grid<1,1,4096><<<p.rows/16,32>>>(p,x,y,n);
+        else if (p.cols==512) grid<1,1,512><<<p.rows/16,32>>>(p,x,y,n);
+        else grid<1,1><<<dim3((p.rows+63)/64,1),128>>>(p,x,y,n);
+        checked(cudaGetLastError());
+        return;
+    }
     if (n>=24 && !(p.rows%32))
         grid<2,4><<<dim3((p.rows+127)/128,(n+31)/32),128>>>(p,x,y,n);
     else

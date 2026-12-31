@@ -60,14 +60,20 @@ struct Mixer {
     void prefill(Work& w,const B* state,unsigned rows,unsigned first,unsigned grant,
                  B* mixed=nullptr,float* gains=nullptr) const {
 #ifdef MUXRT_EXPERIMENTAL_MATRIX
-        if (rows<128) return apply(w,state,rows,mixed,gains);
+        if (!uniform_matrix && rows<128) return apply(w,state,rows,mixed,gains);
         paired_norm<<<dim3(4,rows),256>>>(state,norm,w.norm,2048);
-        if (grant>128)
+        if (uniform_matrix ? rows>1 : grant>128)
             return prefill_mix(down,gate,up,w.norm,w.second,w.bottleneck,gains ? gains : w.gains,
                                mixed ? mixed : w.mixed,rows);
-        matrix<8192,4>(down,w.norm,w.first,rows,first);
-        matrix<8192,4>(gate,w.norm,gains ? gains : w.gains,rows,first);
-        shrink_gate<<<rows,256>>>(w.first,w.bottleneck,4);
+        if constexpr (uniform_matrix) {
+            // Each warp owns a separate reduction plane for a single row.
+            mixer_planes<true,1><<<dim3(17,1,3),32>>>(down,gate,w.norm,w.second,rows);
+            finish_mixer<<<1,256>>>(w.second,w.bottleneck,gains ? gains : w.gains);
+        } else {
+            matrix<8192,4>(down,w.norm,w.first,rows,first);
+            matrix<8192,4>(gate,w.norm,gains ? gains : w.gains,rows,first);
+            shrink_gate<<<rows,256>>>(w.first,w.bottleneck,4);
+        }
         matrix<256,1>(up,w.bottleneck,w.second,rows);
         merge_groups<<<dim3(8,rows),256>>>(w.norm,w.second,mixed ? mixed : w.mixed,2048,4);
 #else

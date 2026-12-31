@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
 # A valid plan with an absent, foreign or malformed arithmetic policy must
 # fail before loading weights. Default builds intentionally omit the field.
-for change in 'del(.compute_mode)' '.compute_mode="experimental-matrix"' \
+for change in '.compute_mode="uniform-matrix"' 'del(.compute_mode)' '.compute_mode="experimental-matrix"' \
     '.compute_mode="experimental-gate-replay"' '.compute_mode=null' '.compute_mode=123'; do
     jq "$change" "$plan" >"$tmp/other"
     if jq -e --slurpfile src "$plan" '.==$src[0]' "$tmp/other" >/dev/null; then continue; fi

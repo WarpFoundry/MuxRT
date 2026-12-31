@@ -1,10 +1,10 @@
 // The two projections consume the same normalized rows and use the same
 // three FP32 reduction chains. Give each chain a separate grid plane.
-template<bool tail>
+template<bool tail,unsigned N=4>
 __global__ void mixer_planes(Projection down,Projection gate,const B* x,float* partial,unsigned rows) {
-    constexpr unsigned K=8192,N=4;
+    constexpr unsigned K=8192;
     const unsigned lane=threadIdx.x%32,g=lane/4,c=lane%4;
-    const unsigned col=(blockIdx.x*4+threadIdx.x/32)*16,token=blockIdx.y*8*N;
+    const unsigned col=(blockIdx.x*(blockDim.x/32)+threadIdx.x/32)*16,token=blockIdx.y*8*N;
     if (col>256) return;
     const unsigned plane=blockIdx.z;
     const unsigned row=col<256 ? col+g : g%4;

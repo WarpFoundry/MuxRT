@@ -73,7 +73,7 @@ __global__ void tensor_wave(const __grid_constant__ Wave<N> wave,RouteGroups gro
     if (first>=p.rows) return;
     unsigned row=first+group;
     // Decode each weight fragment once for all row blocks in this group.
-    constexpr unsigned blocks=tensor_jobs/8;
+    constexpr unsigned blocks=tensor_jobs<N>/8;
     const unsigned* x[blocks];
     float sums[blocks][4]={};
     #pragma unroll
@@ -85,7 +85,7 @@ __global__ void tensor_wave(const __grid_constant__ Wave<N> wave,RouteGroups gro
     }
     auto v=p.values+size_t(row)*p.cols/2+col;
     auto s=p.scales+size_t(row)*p.cols/16;
-    #pragma unroll 4
+    #pragma unroll (uniform_matrix && N==ExpertWave::limit ? 16 : 4)
     for (unsigned i=0;i<p.cols/16;++i) {
         auto u=v+i*8;
         auto w=u+4*p.cols;

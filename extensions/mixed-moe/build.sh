@@ -12,11 +12,12 @@ if [[ ${1:-} == --retain-experts ]]; then
         { echo 'expert retention requires a preloaded plan' >&2; exit 2; }
     flags+=(-DMUXRT_RETAIN_EXPERTS)
 fi
-if [[ ${1:-} == --experimental-matrix ]]; then
+if [[ ${1:-} == --experimental-matrix || ${1:-} == --uniform-matrix ]]; then
+    mode=${1#--}
+    if [[ $mode == uniform-matrix ]]; then flags+=(-DMUXRT_UNIFORM_MATRIX); fi
     shift
     [[ $arch == sm_120a ]] || { echo "matrix mode requires sm_120a" >&2; exit 2; }
     flags+=(-DMUXRT_EXPERIMENTAL_MATRIX)
-    mode=experimental-matrix
     # Block-scale MMA has no generic compute_120 fallback.
     target=(-gencode arch=compute_120a,code=sm_120a)
     echo "Experimental matrix mode changes rounding and routing ties. Accuracy parity is unverified." >&2
@@ -29,7 +30,7 @@ elif [[ ${1:-} == --experimental-gate-replay ]]; then
     mode=experimental-gate-replay
     echo 'Experimental BF16 gate replay uses an estimated rounding margin.' >&2
 fi
-[[ $# == 1 || $# == 2 ]] || { echo "expected [--retain-experts | --experimental-matrix | --experimental-gate-replay] PLUGINS [PLAN]" >&2; exit 2; }
+[[ $# == 1 || $# == 2 ]] || { echo "expected [--retain-experts | --experimental-matrix | --uniform-matrix | --experimental-gate-replay] PLUGINS [PLAN]" >&2; exit 2; }
 if [[ $# == 2 ]]; then plan=$(realpath -e "$2"); fi
 dest=$(realpath -m "${1:?plugins}/mixed-moe")
 cd "$(dirname "$0")/../.."

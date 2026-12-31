@@ -32,3 +32,15 @@ bash replays/benchmarks/decoder_panel/check-resume.sh "$HOST" "$DEPLOY" --scores
 ```
 
 Length and cancellation checks with this mode require the pinned preload plan. They use the [earlier matrix service](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/mixer-schedule/) for the three fixed warmup prompts. The resume check independently compares uninterrupted output and scored continuations from the installed worker.
+
+## Uniform reductions across prefill and decode
+
+Use `--uniform-matrix` to test a fixed reduction order on the same SM 120a hardware. This experimental build has its own descriptor tag, `uniform-matrix`. It keeps the original BF16, MXFP8 and NVFP4 operands. The same normalization, mixer reduction chains and matrix projections apply to single tokens, full chunks and partial tails. Tile sizes still vary. Rebuild in a separate plugin directory.
+
+```sh
+bash extensions/mixed-moe/build.sh --uniform-matrix ./uniform-plugins "$e/pinned-preload/plan.json"
+bash extensions/mixed-moe/check-plan.sh ./uniform-plugins "$MODEL"
+bash extensions/mixed-moe/check-uniform.sh "$MODEL" "$LAYOUT"
+```
+
+The last command builds a fresh worker and a direct stream harness. It checks all vocabulary scores after each incremental step against a fresh full-history pass. See [measurements and limits](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-history/). This mode changes numerical results compared with the original matrix experiment. Neither experimental policy has passed the Flare accuracy requirement.

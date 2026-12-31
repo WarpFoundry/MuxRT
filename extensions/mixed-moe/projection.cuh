@@ -13,6 +13,15 @@
 #include <cmath>
 
 namespace mixed_moe {
+// Keep each reduction order fixed across prompt, tail and decode grants.
+#ifdef MUXRT_UNIFORM_MATRIX
+#ifndef MUXRT_EXPERIMENTAL_MATRIX
+#error "uniform reductions require matrix execution"
+#endif
+inline constexpr bool uniform_matrix=true;
+#else
+inline constexpr bool uniform_matrix=false;
+#endif
 inline void checked(cudaError_t status) {
     if (status!=cudaSuccess) throw std::runtime_error(cudaGetErrorString(status));
 }
@@ -500,7 +509,7 @@ inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* 
     if (p.encoding!=kind || !valid_span(rows)) throw std::invalid_argument("invalid projection tile");
 #ifdef MUXRT_EXPERIMENTAL_MATRIX
     if constexpr (kind==Encoding::MXFP8) {
-        if (rows>=128 && mx_span::eligible(p))
+        if ((uniform_matrix || rows>=128) && mx_span::eligible(p))
             return mx_span::apply(p,mx_span::pack(in,scratch,rows*p.cols),out,rows);
     }
 #endif
@@ -578,7 +587,7 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
     if constexpr (kind==Encoding::MXFP8) {
         bool aligned=true;
         for (auto t:targets) aligned &=mx_span::eligible(t.p);
-        if (rows>=128 && aligned) {
+        if ((uniform_matrix || rows>=128) && aligned) {
             auto packed=mx_span::pack(in,scratch,rows*cols);
             for (auto t:targets) mx_span::apply(t.p,packed,t.out,rows);
             return;

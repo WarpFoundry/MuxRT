@@ -612,7 +612,8 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
 }
 
 #if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
-inline constexpr unsigned tensor_jobs=matrix_routes ? 32 : 8;
+template<unsigned N> inline constexpr unsigned tensor_jobs=
+    matrix_routes && !(uniform_matrix && N==ExpertWave::limit) ? 32 : 8;
 #include "gate_replay.cuh"
 #endif
 
@@ -731,7 +732,7 @@ struct RoutedRows {
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
 #if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
-        const bool tensor=groups.aligned && slab && !a4 && hidden%16==0 && width%128==0 && reinterpret_cast<uintptr_t>(x)%8==0;
+        const bool tensor=groups.aligned && (slab || uniform_matrix) && !a4 && hidden%16==0 && width%128==0 && reinterpret_cast<uintptr_t>(x)%8==0;
 #endif
         // All jobs share the input base. Check vector alignment once
         // per wave and use the scalar-safe path for shifted BF16 views.
@@ -741,7 +742,7 @@ struct RoutedRows {
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
 #if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
         if (tensor) {
-            RouteGroups tiles(wave,count,tensor_jobs);
+            RouteGroups tiles(wave,count,tensor_jobs<N>);
             tensor_wave<false><<<dim3((width+63)/64,tiles.count,2),128>>>(wave,tiles,count,x,projections);
         }
         else
@@ -758,7 +759,7 @@ struct RoutedRows {
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
 #ifdef MUXRT_EXPERIMENTAL_MATRIX
         if (tensor) {
-            RouteGroups tiles(wave,count,tensor_jobs);
+            RouteGroups tiles(wave,count,tensor_jobs<N>);
             tensor_wave<true><<<dim3((hidden+63)/64,tiles.count),128>>>(wave,tiles,count,intermediate,values.data());
         } else
 #endif

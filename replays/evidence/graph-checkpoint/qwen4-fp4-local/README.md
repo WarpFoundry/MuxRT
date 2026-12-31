@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Uniform matrix reductions](matrix-history/) matched full-history recomputation across 42 requests and 159 positions. Development accuracy was 247/384 with eight common misses. The opt-in worker measured 279.33 ms device prefill and 55.34 tokens/s decode at 512 tokens. No paired release result is available.
+
 [Matrix installation and replay](compute-mode/) passed scored resumption at five lengths. Strict full-history recomputation failed at six of nine lengths, including two changed winners. [Parallel reference verification](reference-prepare/) reduced mean preparation time from 58.81 to 26.09 seconds in four local runs.
 
 [Dispatch experiments](dispatch-review/) preserved all 360 native timing outputs. None of seven trials improved more than three of five long requests. A separate two-partition reduction lost eight correct answers on development. The experimental worker stays at 249/384.

@@ -1,0 +1,20 @@
+[
+  {
+    "tokens": 16,
+    "control_ms": 70.192102,
+    "mapped_ms": 50.202767,
+    "faster": 5
+  },
+  {
+    "tokens": 128,
+    "control_ms": 128.396666,
+    "mapped_ms": 111.652136,
+    "faster": 5
+  },
+  {
+    "tokens": 512,
+    "control_ms": 289.232134,
+    "mapped_ms": 283.960486,
+    "faster": 5
+  }
+]

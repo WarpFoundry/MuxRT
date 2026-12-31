@@ -13,7 +13,12 @@ export MUXRT_CACHE="$g/cache" MUXRT_MODEL_PLUGINS="$g/plugins"
 [[ ! -e "$g/pairs" && ! -e "$g/device" && ! -e "$g/trust" ]]
 [[ -f "$fl/blank.toml" && ! -s "$fl/blank.toml" && -f "$fl/session-trust.toml" ]]
 test -x "$g/resources" && test -f "$g/trace.so" || exit 1
-(cd "$g"; tail -4 "$e/matrix-fanout/binaries.sha256"|sha256sum --check --strict -)
+case ${3:-fanout} in
+    fanout) manifest="$e/matrix-fanout/binaries.sha256";;
+    promotion) manifest="$e/mapped-promotion/binaries.sha256";;
+    *) echo "expected fanout or promotion" >&2;exit 2;;
+esac
+(cd "$g"; tail -4 "$manifest"|sha256sum --check --strict -)
 echo "$(awk '$2=="flare"{print $1}' "$e/gb206-replay/binaries.sha256")  $FLARE"|sha256sum --check --strict -
 "$FLARE" --config "$fl/blank.toml" inspect "$CORE/model.safetensors" --publisher-keys "$PUBLIC" --json --all |
     jq -es -f "$e/flare-local/preflight.jq" |cmp - "$e/gb206-replay/preflight.json"

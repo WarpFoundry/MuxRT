@@ -501,6 +501,44 @@ int main(int argc,char** argv) try {
     check_route_queues();
     if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
     const Layout layout(argv[1],argv[2]);
+    // Promote a host expert, then promote its displaced predecessor.
+    // Read every expert back through two replaceable slots in both orders.
+    const unsigned orders[][8]={{6,3,0,2,1,4,5,7},{4,3,6,2,1,0,5,7}};
+    for (const auto& order:orders) for (unsigned pins:{0,2,4}) {
+        const std::string prefix="model.language_model.layers.19.mlp.experts.";
+        ExpertCache staged(layout,2048,512,6,4,4,pins);
+        auto pending=staged.stage(prefix,8);
+        if (uniform_matrix && staged.pinned_bytes()!=pins*staged.slot_bytes())
+            throw std::runtime_error("requested page coverage unavailable");
+        staged.finish_staging(1,8);
+        if (staged.retention()) throw std::runtime_error("tight cache reserved expert slots");
+        for (unsigned i=0;i<4;++i)
+            staged.promote(prefix+std::to_string(order[i])+".",pending);
+        if (!pending.empty() || staged.replaceable()!=2 || staged.host_bytes()!=4*staged.slot_bytes())
+            throw std::runtime_error("invalid provisional ownership");
+        std::vector<uint8_t> expected(staged.slot_bytes()),actual(expected.size());
+        for (bool reverse:{false,true}) for (unsigned i=0;i<8;++i) {
+            unsigned rank=reverse ? 7-i : i;
+            auto key=prefix+std::to_string(order[rank])+".";
+            ExpertReader reader{expected};
+            auto ref=reader.load(layout,key,2048,512);
+            auto expert=staged.acquire(key,rank);
+            checked(cudaMemcpy(actual.data(),expert.gate.values,actual.size(),cudaMemcpyDeviceToHost));
+            auto local=expert.rebase(expert.gate.values,expected.data());
+            auto equal=[](Projection a,Projection b) {
+                return a.values==b.values && a.scales==b.scales && a.global==b.global &&
+                    a.input_gain==b.input_gain && a.encoding==b.encoding && a.cols==b.cols && a.rows==b.rows;
+            };
+            if (actual!=expected || !equal(ref.gate,local.gate) || !equal(ref.up,local.up) || !equal(ref.down,local.down))
+                throw std::runtime_error("staged expert mismatch");
+        }
+        if (staged.loads()!=8 || staged.allocated()!=6*staged.slot_bytes())
+            throw std::runtime_error("staged expert reread or over-allocation");
+    }
+    if (uniform_matrix) {
+        std::cout<<"Promotion and eviction checks passed with zero, two and four pinned slots\n";
+        return 0;
+    }
     check_scatter(layout,fs::path(argv[1])/"config.json");
     check_read_queue(layout);
     for (int fail : {0,1,-1}) check_pages(layout,fail);
@@ -615,38 +653,6 @@ int main(int argc,char** argv) try {
     }
     if (first_cache.hits()!=1 || first_cache.restores()!=unique.size()-1)
         throw std::runtime_error("first-route failed to retain its first expert");
-    // Promote a host expert, then promote its displaced predecessor.
-    // Read every expert back through two replaceable slots in both orders.
-    {
-        const std::string prefix="model.language_model.layers.19.mlp.experts.";
-        ExpertCache staged(layout,2048,512,6,4,4,2);
-        auto pending=staged.stage(prefix,8);
-        staged.finish_staging(1,8);
-        if (staged.retention()) throw std::runtime_error("tight cache reserved expert slots");
-        const unsigned order[]={6,3,0,2,1,4,5,7};
-        for (unsigned i=0;i<4;++i)
-            staged.promote(prefix+std::to_string(order[i])+".",pending);
-        if (!pending.empty() || staged.replaceable()!=2 || staged.host_bytes()!=4*staged.slot_bytes())
-            throw std::runtime_error("invalid provisional ownership");
-        std::vector<uint8_t> expected(staged.slot_bytes()),actual(expected.size());
-        for (bool reverse:{false,true}) for (unsigned i=0;i<8;++i) {
-            unsigned rank=reverse ? 7-i : i;
-            auto key=prefix+std::to_string(order[rank])+".";
-            ExpertReader reader{expected};
-            auto ref=reader.load(layout,key,2048,512);
-            auto expert=staged.acquire(key,rank);
-            checked(cudaMemcpy(actual.data(),expert.gate.values,actual.size(),cudaMemcpyDeviceToHost));
-            auto local=expert.rebase(expert.gate.values,expected.data());
-            auto equal=[](Projection a,Projection b) {
-                return a.values==b.values && a.scales==b.scales && a.global==b.global &&
-                    a.input_gain==b.input_gain && a.encoding==b.encoding && a.cols==b.cols && a.rows==b.rows;
-            };
-            if (actual!=expected || !equal(ref.gate,local.gate) || !equal(ref.up,local.up) || !equal(ref.down,local.down))
-                throw std::runtime_error("staged expert mismatch");
-        }
-        if (staged.loads()!=8 || staged.allocated()!=6*staged.slot_bytes())
-            throw std::runtime_error("staged expert reread or over-allocation");
-    }
     // Three layers compete for eight shared slots. Protect one host-backed
     // image per layer, scan all the others, then release and evict it.
     {

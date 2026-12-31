@@ -1,0 +1,946 @@
+{
+  "acceptance": "incomplete",
+  "device_prefill": {
+    "all_lengths_within_reference": true,
+    "buckets": [
+      {
+        "flare_ns": 114061569.0,
+        "latency_ratio": 0.4418698203248458,
+        "muxrt_ns": 50400365.0,
+        "prompt_tokens": 16,
+        "throughput": {
+          "flare_tok_s": 140.2751175551513,
+          "muxrt_tok_s": 317.45801840919205,
+          "ratio": 2.263109979461458
+        },
+        "within_reference": true
+      },
+      {
+        "flare_ns": 158430792.0,
+        "latency_ratio": 0.7362853365020103,
+        "muxrt_ns": 116650269.0,
+        "prompt_tokens": 128,
+        "throughput": {
+          "flare_tok_s": 807.9237525998103,
+          "muxrt_tok_s": 1097.2970838155547,
+          "ratio": 1.3581691097514743
+        },
+        "within_reference": true
+      },
+      {
+        "flare_ns": 285127987.0,
+        "latency_ratio": 0.9944430744359024,
+        "muxrt_ns": 283543552.0,
+        "prompt_tokens": 512,
+        "throughput": {
+          "flare_tok_s": 1795.6848269685993,
+          "muxrt_tok_s": 1805.719073449429,
+          "ratio": 1.0055879775393375
+        },
+        "within_reference": true
+      }
+    ]
+  },
+  "diagnostic": true,
+  "different_output_samples": [
+    7,
+    9,
+    11,
+    12,
+    13,
+    15,
+    16,
+    18,
+    19,
+    20
+  ],
+  "reference": "local-flare",
+  "rounds": 5,
+  "samples": [
+    {
+      "device": {
+        "activities_after_output_before_receipt": 5,
+        "busy_ns": 44250704,
+        "d2h": {
+          "bytes": 26596,
+          "count": 41,
+          "sum_ns": 27199
+        },
+        "decode_span_ns": 251592700,
+        "first_activity_ns": 2584753624078605,
+        "first_output_ns": 2584753669840748,
+        "full_score_fallbacks": 1,
+        "h2d": {
+          "bytes": 120604672,
+          "count": 71,
+          "sum_ns": 4825902
+        },
+        "idle_ns": 1511439,
+        "kernel_sum_ns": 43065652,
+        "kernels": 2024,
+        "output_copy_bytes": 4096,
+        "span_ns": 45762143
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 16,
+      "round": 0,
+      "sample": 6
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 3,
+        "busy_ns": 101898168,
+        "d2h": {
+          "bytes": 183844,
+          "count": 41,
+          "sum_ns": 35198
+        },
+        "decode_span_ns": 271881068,
+        "first_activity_ns": 2584753922041542,
+        "first_output_ns": 2584754025982384,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 543703040,
+          "count": 309,
+          "sum_ns": 21797671
+        },
+        "idle_ns": 2042674,
+        "kernel_sum_ns": 96979180,
+        "kernels": 1747,
+        "output_copy_bytes": 4096,
+        "span_ns": 103940842
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 128,
+      "round": 0,
+      "sample": 7
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 8,
+        "busy_ns": 272697415,
+        "d2h": {
+          "bytes": 722980,
+          "count": 41,
+          "sum_ns": 48448
+        },
+        "decode_span_ns": 254354417,
+        "first_activity_ns": 2584754298597848,
+        "first_output_ns": 2584754576001160,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 1182138368,
+          "count": 666,
+          "sum_ns": 47812379
+        },
+        "idle_ns": 4705897,
+        "kernel_sum_ns": 264119752,
+        "kernels": 3390,
+        "output_copy_bytes": 4096,
+        "span_ns": 277403312
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 512,
+      "round": 0,
+      "sample": 8
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 49,
+        "busy_ns": 96409331,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2399
+        },
+        "decode_span_ns": 298778207,
+        "first_activity_ns": 2584784030516475,
+        "first_output_ns": 2584784217248461,
+        "h2d": {
+          "bytes": 717986944,
+          "count": 135,
+          "sum_ns": 27766029
+        },
+        "idle_ns": 90322655,
+        "kernel_sum_ns": 97870816,
+        "kernels": 2137,
+        "output_copy_bytes": 168,
+        "span_ns": 186731986
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 16,
+      "round": 0,
+      "sample": 6
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 45,
+        "busy_ns": 131617119,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2432
+        },
+        "decode_span_ns": 273258345,
+        "first_activity_ns": 2584784519419806,
+        "first_output_ns": 2584784658978710,
+        "h2d": {
+          "bytes": 1618501636,
+          "count": 254,
+          "sum_ns": 62893267
+        },
+        "idle_ns": 7941785,
+        "kernel_sum_ns": 132620786,
+        "kernels": 2059,
+        "output_copy_bytes": 168,
+        "span_ns": 139558904
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 128,
+      "round": 0,
+      "sample": 7
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 20,
+        "busy_ns": 250019565,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2400
+        },
+        "decode_span_ns": 291877595,
+        "first_activity_ns": 2584784934007927,
+        "first_output_ns": 2584785220655784,
+        "h2d": {
+          "bytes": 2480679960,
+          "count": 357,
+          "sum_ns": 97065534
+        },
+        "idle_ns": 36628292,
+        "kernel_sum_ns": 250171087,
+        "kernels": 2413,
+        "output_copy_bytes": 168,
+        "span_ns": 286647857
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 512,
+      "round": 0,
+      "sample": 8
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 55,
+        "busy_ns": 106864466,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2527
+        },
+        "decode_span_ns": 347813020,
+        "first_activity_ns": 2584815834431280,
+        "first_output_ns": 2584815948492849,
+        "h2d": {
+          "bytes": 894934144,
+          "count": 160,
+          "sum_ns": 35566369
+        },
+        "idle_ns": 7197103,
+        "kernel_sum_ns": 108329007,
+        "kernels": 2137,
+        "output_copy_bytes": 168,
+        "span_ns": 114061569
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 16,
+      "round": 1,
+      "sample": 9
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 54,
+        "busy_ns": 145270482,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2400
+        },
+        "decode_span_ns": 270117718,
+        "first_activity_ns": 2584816298510755,
+        "first_output_ns": 2584816457287091,
+        "h2d": {
+          "bytes": 1889230852,
+          "count": 292,
+          "sum_ns": 72724496
+        },
+        "idle_ns": 13505854,
+        "kernel_sum_ns": 146264032,
+        "kernels": 2059,
+        "output_copy_bytes": 168,
+        "span_ns": 158776336
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 128,
+      "round": 1,
+      "sample": 10
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 50,
+        "busy_ns": 256748183,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2401
+        },
+        "decode_span_ns": 353295932,
+        "first_activity_ns": 2584816729583487,
+        "first_output_ns": 2584817014711474,
+        "h2d": {
+          "bytes": 2645240856,
+          "count": 388,
+          "sum_ns": 103192394
+        },
+        "idle_ns": 28379804,
+        "kernel_sum_ns": 256891061,
+        "kernels": 2413,
+        "output_copy_bytes": 168,
+        "span_ns": 285127987
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 512,
+      "round": 1,
+      "sample": 11
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 8,
+        "busy_ns": 51962070,
+        "d2h": {
+          "bytes": 26596,
+          "count": 41,
+          "sum_ns": 27197
+        },
+        "decode_span_ns": 246676769,
+        "first_activity_ns": 2584857029818871,
+        "first_output_ns": 2584857083337808,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 246237184,
+          "count": 142,
+          "sum_ns": 9692132
+        },
+        "idle_ns": 1556867,
+        "kernel_sum_ns": 48189185,
+        "kernels": 2052,
+        "output_copy_bytes": 4096,
+        "span_ns": 53518937
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 16,
+      "round": 1,
+      "sample": 9
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 0,
+        "busy_ns": 106553727,
+        "d2h": {
+          "bytes": 183844,
+          "count": 41,
+          "sum_ns": 37153
+        },
+        "decode_span_ns": 244946150,
+        "first_activity_ns": 2584857331089710,
+        "first_output_ns": 2584857442390036,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 582631424,
+          "count": 331,
+          "sum_ns": 23354299
+        },
+        "idle_ns": 4746599,
+        "kernel_sum_ns": 100519466,
+        "kernels": 1759,
+        "output_copy_bytes": 4096,
+        "span_ns": 111300326
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 128,
+      "round": 1,
+      "sample": 10
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 0,
+        "busy_ns": 274231530,
+        "d2h": {
+          "bytes": 722980,
+          "count": 41,
+          "sum_ns": 50882
+        },
+        "decode_span_ns": 257948670,
+        "first_activity_ns": 2584857688854773,
+        "first_output_ns": 2584857972743618,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 1336082432,
+          "count": 753,
+          "sum_ns": 54020023
+        },
+        "idle_ns": 9657315,
+        "kernel_sum_ns": 263884765,
+        "kernels": 3385,
+        "output_copy_bytes": 4096,
+        "span_ns": 283888845
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 512,
+      "round": 1,
+      "sample": 11
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 8,
+        "busy_ns": 48880911,
+        "d2h": {
+          "bytes": 26596,
+          "count": 41,
+          "sum_ns": 26716
+        },
+        "decode_span_ns": 248690386,
+        "first_activity_ns": 2584897902856338,
+        "first_output_ns": 2584897953256703,
+        "full_score_fallbacks": 1,
+        "h2d": {
+          "bytes": 178997248,
+          "count": 104,
+          "sum_ns": 7286309
+        },
+        "idle_ns": 1519454,
+        "kernel_sum_ns": 46361471,
+        "kernels": 2048,
+        "output_copy_bytes": 4096,
+        "span_ns": 50400365
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 16,
+      "round": 2,
+      "sample": 12
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 3,
+        "busy_ns": 113049397,
+        "d2h": {
+          "bytes": 183844,
+          "count": 41,
+          "sum_ns": 38462
+        },
+        "decode_span_ns": 264361072,
+        "first_activity_ns": 2584898203415467,
+        "first_output_ns": 2584898324083443,
+        "full_score_fallbacks": 5,
+        "h2d": {
+          "bytes": 809123840,
+          "count": 459,
+          "sum_ns": 32472828
+        },
+        "idle_ns": 7618579,
+        "kernel_sum_ns": 101984369,
+        "kernels": 1755,
+        "output_copy_bytes": 4096,
+        "span_ns": 120667976
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 128,
+      "round": 2,
+      "sample": 13
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 0,
+        "busy_ns": 273286883,
+        "d2h": {
+          "bytes": 722980,
+          "count": 41,
+          "sum_ns": 52129
+        },
+        "decode_span_ns": 263277621,
+        "first_activity_ns": 2584898590123484,
+        "first_output_ns": 2584898873667036,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 1259995136,
+          "count": 710,
+          "sum_ns": 50526577
+        },
+        "idle_ns": 10256669,
+        "kernel_sum_ns": 264388620,
+        "kernels": 3394,
+        "output_copy_bytes": 4096,
+        "span_ns": 283543552
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 512,
+      "round": 2,
+      "sample": 14
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 50,
+        "busy_ns": 98005919,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2432
+        },
+        "decode_span_ns": 261863639,
+        "first_activity_ns": 2584928683061997,
+        "first_output_ns": 2584928789829934,
+        "h2d": {
+          "bytes": 760454272,
+          "count": 144,
+          "sum_ns": 29747554
+        },
+        "idle_ns": 8762018,
+        "kernel_sum_ns": 99467695,
+        "kernels": 2137,
+        "output_copy_bytes": 168,
+        "span_ns": 106767937
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 16,
+      "round": 2,
+      "sample": 12
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 55,
+        "busy_ns": 145703255,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2463
+        },
+        "decode_span_ns": 361369879,
+        "first_activity_ns": 2584929054639321,
+        "first_output_ns": 2584929213070113,
+        "h2d": {
+          "bytes": 1873305604,
+          "count": 288,
+          "sum_ns": 72269074
+        },
+        "idle_ns": 12727537,
+        "kernel_sum_ns": 146709543,
+        "kernels": 2059,
+        "output_copy_bytes": 168,
+        "span_ns": 158430792
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 128,
+      "round": 2,
+      "sample": 13
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 50,
+        "busy_ns": 252375004,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2496
+        },
+        "decode_span_ns": 289812899,
+        "first_activity_ns": 2584929577511659,
+        "first_output_ns": 2584929864412185,
+        "h2d": {
+          "bytes": 2562075672,
+          "count": 378,
+          "sum_ns": 99173702
+        },
+        "idle_ns": 34525522,
+        "kernel_sum_ns": 252520998,
+        "kernels": 2413,
+        "output_copy_bytes": 168,
+        "span_ns": 286900526
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 512,
+      "round": 2,
+      "sample": 14
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 49,
+        "busy_ns": 111404182,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2464
+        },
+        "decode_span_ns": 276885433,
+        "first_activity_ns": 2584958911698933,
+        "first_output_ns": 2584959026546645,
+        "h2d": {
+          "bytes": 1009949824,
+          "count": 174,
+          "sum_ns": 39325036
+        },
+        "idle_ns": 3443530,
+        "kernel_sum_ns": 112866506,
+        "kernels": 2137,
+        "output_copy_bytes": 168,
+        "span_ns": 114847712
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 16,
+      "round": 3,
+      "sample": 15
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 50,
+        "busy_ns": 146143134,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2432
+        },
+        "decode_span_ns": 360569382,
+        "first_activity_ns": 2584959305191782,
+        "first_output_ns": 2584959456674555,
+        "h2d": {
+          "bytes": 1844994052,
+          "count": 286,
+          "sum_ns": 71641877
+        },
+        "idle_ns": 5339639,
+        "kernel_sum_ns": 147143271,
+        "kernels": 2059,
+        "output_copy_bytes": 168,
+        "span_ns": 151482773
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 128,
+      "round": 3,
+      "sample": 16
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 34,
+        "busy_ns": 248875767,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2464
+        },
+        "decode_span_ns": 269090595,
+        "first_activity_ns": 2584959819350135,
+        "first_output_ns": 2584960102400187,
+        "h2d": {
+          "bytes": 2485988376,
+          "count": 371,
+          "sum_ns": 95700811
+        },
+        "idle_ns": 34174285,
+        "kernel_sum_ns": 249026032,
+        "kernels": 2413,
+        "output_copy_bytes": 168,
+        "span_ns": 283050052
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 512,
+      "round": 3,
+      "sample": 17
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 6,
+        "busy_ns": 51415658,
+        "d2h": {
+          "bytes": 26596,
+          "count": 41,
+          "sum_ns": 27999
+        },
+        "decode_span_ns": 246899554,
+        "first_activity_ns": 2585000539202649,
+        "first_output_ns": 2585000592116044,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 251545600,
+          "count": 145,
+          "sum_ns": 9884625
+        },
+        "idle_ns": 1497737,
+        "kernel_sum_ns": 48151120,
+        "kernels": 2048,
+        "output_copy_bytes": 4096,
+        "span_ns": 52913395
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 16,
+      "round": 3,
+      "sample": 15
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 3,
+        "busy_ns": 111409413,
+        "d2h": {
+          "bytes": 183844,
+          "count": 41,
+          "sum_ns": 36866
+        },
+        "decode_span_ns": 270580500,
+        "first_activity_ns": 2585000840390381,
+        "first_output_ns": 2585000957455504,
+        "full_score_fallbacks": 1,
+        "h2d": {
+          "bytes": 763117568,
+          "count": 433,
+          "sum_ns": 30472373
+        },
+        "idle_ns": 5655710,
+        "kernel_sum_ns": 102860010,
+        "kernels": 1756,
+        "output_copy_bytes": 4096,
+        "span_ns": 117065123
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 128,
+      "round": 3,
+      "sample": 16
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 5,
+        "busy_ns": 271794502,
+        "d2h": {
+          "bytes": 722980,
+          "count": 41,
+          "sum_ns": 50271
+        },
+        "decode_span_ns": 260616112,
+        "first_activity_ns": 2585001229492419,
+        "first_output_ns": 2585001506802512,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 1259995136,
+          "count": 710,
+          "sum_ns": 50688402
+        },
+        "idle_ns": 5515591,
+        "kernel_sum_ns": 264067876,
+        "kernels": 3390,
+        "output_copy_bytes": 4096,
+        "span_ns": 277310093
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 512,
+      "round": 3,
+      "sample": 17
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 0,
+        "busy_ns": 47560677,
+        "d2h": {
+          "bytes": 26596,
+          "count": 41,
+          "sum_ns": 26497
+        },
+        "decode_span_ns": 248281361,
+        "first_activity_ns": 2585042109718350,
+        "first_output_ns": 2585042158600529,
+        "full_score_fallbacks": 1,
+        "h2d": {
+          "bytes": 214386688,
+          "count": 124,
+          "sum_ns": 8579071
+        },
+        "idle_ns": 1321502,
+        "kernel_sum_ns": 44742758,
+        "kernels": 2030,
+        "output_copy_bytes": 4096,
+        "span_ns": 48882179
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 16,
+      "round": 4,
+      "sample": 18
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 5,
+        "busy_ns": 110631847,
+        "d2h": {
+          "bytes": 183844,
+          "count": 41,
+          "sum_ns": 37664
+        },
+        "decode_span_ns": 249067344,
+        "first_activity_ns": 2585042407394465,
+        "first_output_ns": 2585042524044734,
+        "full_score_fallbacks": 1,
+        "h2d": {
+          "bytes": 669335552,
+          "count": 380,
+          "sum_ns": 27006221
+        },
+        "idle_ns": 6018422,
+        "kernel_sum_ns": 103391120,
+        "kernels": 1772,
+        "output_copy_bytes": 4096,
+        "span_ns": 116650269
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 128,
+      "round": 4,
+      "sample": 19
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 3,
+        "busy_ns": 269554727,
+        "d2h": {
+          "bytes": 722980,
+          "count": 41,
+          "sum_ns": 48100
+        },
+        "decode_span_ns": 260209514,
+        "first_activity_ns": 2585042773803629,
+        "first_output_ns": 2585043061025895,
+        "full_score_fallbacks": 0,
+        "h2d": {
+          "bytes": 1159135232,
+          "count": 653,
+          "sum_ns": 46673635
+        },
+        "idle_ns": 17667539,
+        "kernel_sum_ns": 261469734,
+        "kernels": 3384,
+        "output_copy_bytes": 4096,
+        "span_ns": 287222266
+      },
+      "diagnostic": true,
+      "engine": "muxrt",
+      "prompt_tokens": 512,
+      "round": 4,
+      "sample": 20
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 49,
+        "busy_ns": 103054426,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2432
+        },
+        "decode_span_ns": 353146410,
+        "first_activity_ns": 2585072568670513,
+        "first_output_ns": 2585072672730307,
+        "h2d": {
+          "bytes": 848927872,
+          "count": 156,
+          "sum_ns": 33040543
+        },
+        "idle_ns": 1005368,
+        "kernel_sum_ns": 104513117,
+        "kernels": 2137,
+        "output_copy_bytes": 168,
+        "span_ns": 104059794
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 16,
+      "round": 4,
+      "sample": 18
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 34,
+        "busy_ns": 147055577,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2592
+        },
+        "decode_span_ns": 280173031,
+        "first_activity_ns": 2585073027407499,
+        "first_output_ns": 2585073190667765,
+        "h2d": {
+          "bytes": 1899847684,
+          "count": 295,
+          "sum_ns": 73939859
+        },
+        "idle_ns": 16204689,
+        "kernel_sum_ns": 148038502,
+        "kernels": 2059,
+        "output_copy_bytes": 168,
+        "span_ns": 163260266
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 128,
+      "round": 4,
+      "sample": 19
+    },
+    {
+      "device": {
+        "activities_after_output_before_receipt": 38,
+        "busy_ns": 246158688,
+        "d2h": {
+          "bytes": 488,
+          "count": 3,
+          "sum_ns": 2400
+        },
+        "decode_span_ns": 366383687,
+        "first_activity_ns": 2585073473315962,
+        "first_output_ns": 2585073752785602,
+        "h2d": {
+          "bytes": 2484218904,
+          "count": 365,
+          "sum_ns": 96561552
+        },
+        "idle_ns": 33310952,
+        "kernel_sum_ns": 246299260,
+        "kernels": 2413,
+        "output_copy_bytes": 168,
+        "span_ns": 279469640
+      },
+      "diagnostic": true,
+      "engine": "local-flare",
+      "prompt_tokens": 512,
+      "round": 4,
+      "sample": 20
+    }
+  ]
+}

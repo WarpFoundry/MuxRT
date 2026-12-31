@@ -1,0 +1,4 @@
+c0d3eea27bad7435cf7cc459135abb4adf7cb5ee3fe65ff12f61d2d9017346db  deploy/package/plugin.json
+c8dac5134e6c85748a59b8329fa849efd033dfbc7736bc12e16a4ef14864306e  deploy/package/worker
+047ff9dc7a1c3f7ada540391c5db0d089190bb9a0e447128b8c1f39c533ed970  target/release/muxrt
+69dd7c6ef9c10541f7c9ee80c3cdc58a8be4068d74cbca684efbd8d3bfb6b716  target/release/q4-speed

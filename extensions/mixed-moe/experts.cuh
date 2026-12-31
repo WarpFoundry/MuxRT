@@ -270,10 +270,12 @@ public:
             auto gpu=slot->upload.base();
             auto incoming=image.view.rebase(image.data(),gpu);
             auto outgoing=slot->projections.rebase(gpu,image.data());
-            staging_.resize(slot_bytes());
-            checked(cudaMemcpy(staging_.data(),gpu,slot_bytes(),cudaMemcpyDeviceToHost));
-            slot->upload.restore(image);
-            std::memcpy(image.ptr,staging_.data(),slot_bytes());
+            if (!uniform_matrix || !image.fallback.empty() || !slot->upload.exchange_pinned(image.ptr,image.size())) {
+                staging_.resize(slot_bytes());
+                checked(cudaMemcpy(staging_.data(),gpu,slot_bytes(),cudaMemcpyDeviceToHost));
+                slot->upload.restore(image);
+                std::memcpy(image.ptr,staging_.data(),slot_bytes());
+            }
             image.view=outgoing;
             slot->projections=incoming;
             slot->key=key;

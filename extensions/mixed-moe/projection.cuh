@@ -67,6 +67,17 @@ struct Projection {
     float input_gain=0;
 };
 
+// A provisional image has a single owner on each side. Each lane swaps
+// one disjoint vector. The caller must finish the exchange before sharing
+// either image with the CPU or the asynchronous restore queue.
+static __global__ void exchange_vectors(uint4* resident,uint4* mapped,size_t count) {
+    size_t i=size_t(blockIdx.x)*blockDim.x+threadIdx.x;
+    if (i>=count) return;
+    uint4 a=resident[i],b=mapped[i];
+    resident[i]=b;
+    mapped[i]=a;
+}
+
 class Upload {
     Buffer<uint8_t> bytes_;
     size_t capacity_, offset_=0;
@@ -88,6 +99,20 @@ public:
     Upload(size_t capacity, std::vector<uint8_t>& staging): bytes_(capacity), capacity_(capacity), staging_(staging) {}
     // Keep large allocations on the bounded streaming path.
     const uint8_t* base() const { return bytes_.data(); }
+    bool exchange_pinned(uint8_t* host,size_t bytes) {
+        if (bytes!=capacity_) throw std::logic_error("invalid exchange size");
+        if (bytes%sizeof(uint4) || reinterpret_cast<uintptr_t>(bytes_.data())%alignof(uint4)) return false;
+        cudaPointerAttributes attributes{};
+        checked(cudaPointerGetAttributes(&attributes,host));
+        auto mapped=static_cast<uint4*>(attributes.devicePointer);
+        if (attributes.type!=cudaMemoryTypeHost || !mapped ||
+            reinterpret_cast<uintptr_t>(mapped)%alignof(uint4)) return false;
+        size_t count=bytes/sizeof(uint4);
+        exchange_vectors<<<(count+255)/256,256>>>(reinterpret_cast<uint4*>(bytes_.data()),mapped,count);
+        checked(cudaGetLastError());
+        checked(cudaStreamSynchronize(cudaStreamPerThread));
+        return true;
+    }
     template<class Bytes>
     void restore(const Bytes& packed,cudaStream_t stream=nullptr) {
         if (packed.size()!=capacity_) throw std::logic_error("invalid packed slot");

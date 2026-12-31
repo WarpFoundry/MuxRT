@@ -1,0 +1,1 @@
+Promotion and eviction checks passed with zero, two and four pinned slots

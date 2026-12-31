@@ -37,6 +37,8 @@ Length and cancellation checks with this mode require the pinned preload plan. T
 
 Use `--uniform-matrix` to test a fixed reduction order on the same SM 120a hardware. This experimental build has its own descriptor tag, `uniform-matrix`. It keeps the original BF16, MXFP8 and NVFP4 operands. The same normalization, mixer reduction chains and matrix projections apply to single tokens, full chunks and partial tails. Tile sizes still vary. Rebuild in a separate plugin directory.
 
+With preloaded first-route experts, the uniform worker can exchange provisional GPU slots directly with aligned mapped host images. Run `bash extensions/mixed-moe/check-experts.sh --uniform-promotions "$MODEL" "$LAYOUT"` to verify displaced weights and scales. See the [paired measurements](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/mapped-promotion/).
+
 ```sh
 bash extensions/mixed-moe/build.sh --uniform-matrix ./uniform-plugins "$e/pinned-preload/plan.json"
 bash extensions/mixed-moe/check-plan.sh ./uniform-plugins "$MODEL"

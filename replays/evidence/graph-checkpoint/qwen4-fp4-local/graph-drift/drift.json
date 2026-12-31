@@ -1,0 +1,1877 @@
+{
+  "width": 8192,
+  "steps": [
+    {
+      "phase": "prefill",
+      "position": 0,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 16,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 17,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 18,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 19,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 20,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 21,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 22,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 23,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 24,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 25,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 26,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 27,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 28,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 29,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 30,
+      "first_changed": 1
+    },
+    {
+      "phase": "prefill",
+      "position": 0,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 128,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 129,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 130,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 131,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 132,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 133,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 134,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 135,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 136,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 137,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 138,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 139,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 140,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 141,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 142,
+      "first_changed": 1
+    },
+    {
+      "phase": "prefill",
+      "position": 0,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 512,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 513,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 514,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 515,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 516,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 517,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 518,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 519,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 520,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 521,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 522,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 523,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 524,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 525,
+      "first_changed": 1
+    },
+    {
+      "phase": "decode",
+      "position": 526,
+      "first_changed": 1
+    }
+  ],
+  "phases": {
+    "prefill": [
+      {
+        "op": [
+          0,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 0,
+        "rmse": 0.0,
+        "relative_l2": 0.0
+      },
+      {
+        "op": [
+          0,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 7388,
+        "rmse": 0.000254818289348026,
+        "relative_l2": 0.002274931337444105
+      },
+      {
+        "op": [
+          1,
+          "ngram_lookup"
+        ],
+        "words": 24576,
+        "changed": 8107,
+        "rmse": 0.00026000245364676556,
+        "relative_l2": 0.0023112410773256003
+      },
+      {
+        "op": [
+          1,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 11145,
+        "rmse": 0.0002764347644804104,
+        "relative_l2": 0.0024562067508928005
+      },
+      {
+        "op": [
+          1,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 13359,
+        "rmse": 0.00033833450221956994,
+        "relative_l2": 0.0029987123150609666
+      },
+      {
+        "op": [
+          2,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 13592,
+        "rmse": 0.0004979631267773699,
+        "relative_l2": 0.004398170658799137
+      },
+      {
+        "op": [
+          2,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 19231,
+        "rmse": 0.0016953818958584986,
+        "relative_l2": 0.014893693285664974
+      },
+      {
+        "op": [
+          3,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 20616,
+        "rmse": 0.0020614218748881328,
+        "relative_l2": 0.018043377546893332
+      },
+      {
+        "op": [
+          3,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23053,
+        "rmse": 0.004531699603744384,
+        "relative_l2": 0.03935197831644507
+      },
+      {
+        "op": [
+          4,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23328,
+        "rmse": 0.004723402172990617,
+        "relative_l2": 0.04074739532281831
+      },
+      {
+        "op": [
+          4,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23506,
+        "rmse": 0.0050842468043354,
+        "relative_l2": 0.043446290963820876
+      },
+      {
+        "op": [
+          5,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23757,
+        "rmse": 0.00515941239718948,
+        "relative_l2": 0.043797503534194974
+      },
+      {
+        "op": [
+          5,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23876,
+        "rmse": 0.0056746308250811206,
+        "relative_l2": 0.04796490668015394
+      },
+      {
+        "op": [
+          6,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23910,
+        "rmse": 0.005879489297965893,
+        "relative_l2": 0.04941509729389192
+      },
+      {
+        "op": [
+          6,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23937,
+        "rmse": 0.006121120336847348,
+        "relative_l2": 0.0513583958605075
+      },
+      {
+        "op": [
+          7,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 23964,
+        "rmse": 0.006295587941694644,
+        "relative_l2": 0.05256682785288933
+      },
+      {
+        "op": [
+          7,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23989,
+        "rmse": 0.006446663550522893,
+        "relative_l2": 0.05374638450086974
+      },
+      {
+        "op": [
+          8,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23992,
+        "rmse": 0.006719583371379936,
+        "relative_l2": 0.05576687482656278
+      },
+      {
+        "op": [
+          8,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 23989,
+        "rmse": 0.007020682349113122,
+        "relative_l2": 0.05814847800121548
+      },
+      {
+        "op": [
+          9,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23993,
+        "rmse": 0.00728177884716824,
+        "relative_l2": 0.059886706684165285
+      },
+      {
+        "op": [
+          9,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24014,
+        "rmse": 0.008472154485381255,
+        "relative_l2": 0.0690242375587669
+      },
+      {
+        "op": [
+          10,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 23985,
+        "rmse": 0.008643399704786925,
+        "relative_l2": 0.06962700715449846
+      },
+      {
+        "op": [
+          10,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24011,
+        "rmse": 0.009563654100456316,
+        "relative_l2": 0.07637949377378749
+      },
+      {
+        "op": [
+          11,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 23985,
+        "rmse": 0.010021629890514095,
+        "relative_l2": 0.07917072844651961
+      },
+      {
+        "op": [
+          11,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24034,
+        "rmse": 0.013124418718915395,
+        "relative_l2": 0.10217852384001978
+      },
+      {
+        "op": [
+          12,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24020,
+        "rmse": 0.013093573074849906,
+        "relative_l2": 0.10086689435688065
+      },
+      {
+        "op": [
+          12,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24028,
+        "rmse": 0.01481420604902062,
+        "relative_l2": 0.11033718325194801
+      },
+      {
+        "op": [
+          13,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24022,
+        "rmse": 0.01524269784477342,
+        "relative_l2": 0.1115576788816356
+      },
+      {
+        "op": [
+          13,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24085,
+        "rmse": 0.017467444534181288,
+        "relative_l2": 0.12492559669338152
+      },
+      {
+        "op": [
+          14,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24072,
+        "rmse": 0.018470156756212122,
+        "relative_l2": 0.12530874702183561
+      },
+      {
+        "op": [
+          14,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24176,
+        "rmse": 0.019737717293456428,
+        "relative_l2": 0.12361751575507124
+      },
+      {
+        "op": [
+          15,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24182,
+        "rmse": 0.020037662997729973,
+        "relative_l2": 0.1253580117132772
+      },
+      {
+        "op": [
+          15,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24206,
+        "rmse": 0.020920547376128463,
+        "relative_l2": 0.1302278690529095
+      },
+      {
+        "op": [
+          16,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24202,
+        "rmse": 0.02151950853644953,
+        "relative_l2": 0.13148059231079898
+      },
+      {
+        "op": [
+          16,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24207,
+        "rmse": 0.023018278533585616,
+        "relative_l2": 0.13824530999664822
+      },
+      {
+        "op": [
+          17,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24186,
+        "rmse": 0.024305271133470755,
+        "relative_l2": 0.14067362227921482
+      },
+      {
+        "op": [
+          17,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24196,
+        "rmse": 0.0334493134012719,
+        "relative_l2": 0.1675144875660526
+      },
+      {
+        "op": [
+          18,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24191,
+        "rmse": 0.03557004210312066,
+        "relative_l2": 0.16201743851726108
+      },
+      {
+        "op": [
+          18,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24205,
+        "rmse": 0.03806626867872566,
+        "relative_l2": 0.16534107056720548
+      },
+      {
+        "op": [
+          19,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24201,
+        "rmse": 0.03812645191313808,
+        "relative_l2": 0.1656680606739647
+      },
+      {
+        "op": [
+          19,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24219,
+        "rmse": 0.03892349194893747,
+        "relative_l2": 0.16854383023426725
+      },
+      {
+        "op": [
+          20,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24225,
+        "rmse": 0.038986816149328384,
+        "relative_l2": 0.16849084483569535
+      },
+      {
+        "op": [
+          20,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24214,
+        "rmse": 0.0404033575085047,
+        "relative_l2": 0.17378353826979337
+      },
+      {
+        "op": [
+          21,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24214,
+        "rmse": 0.04065921212023819,
+        "relative_l2": 0.17578487487384725
+      },
+      {
+        "op": [
+          21,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24233,
+        "rmse": 0.04719289652008226,
+        "relative_l2": 0.20064921694752053
+      },
+      {
+        "op": [
+          22,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24220,
+        "rmse": 0.049718246682844205,
+        "relative_l2": 0.19193439403257623
+      },
+      {
+        "op": [
+          22,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24212,
+        "rmse": 0.07824914618001635,
+        "relative_l2": 0.2396884125825644
+      },
+      {
+        "op": [
+          23,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24214,
+        "rmse": 0.08011147217683369,
+        "relative_l2": 0.23151857914985022
+      },
+      {
+        "op": [
+          23,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24203,
+        "rmse": 0.10715949252503067,
+        "relative_l2": 0.19628365046991977
+      },
+      {
+        "op": [
+          24,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24189,
+        "rmse": 0.10711567200840719,
+        "relative_l2": 0.19596935947672056
+      },
+      {
+        "op": [
+          24,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24188,
+        "rmse": 0.1102448484612873,
+        "relative_l2": 0.1984415591837061
+      },
+      {
+        "op": [
+          25,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24184,
+        "rmse": 0.11600076258891333,
+        "relative_l2": 0.1856867064218836
+      },
+      {
+        "op": [
+          25,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24212,
+        "rmse": 0.11719507775833567,
+        "relative_l2": 0.18674616452502873
+      },
+      {
+        "op": [
+          26,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24214,
+        "rmse": 0.11975619502178673,
+        "relative_l2": 0.18007070305273043
+      },
+      {
+        "op": [
+          26,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24233,
+        "rmse": 0.17065819635284357,
+        "relative_l2": 0.228143761898193
+      },
+      {
+        "op": [
+          27,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24231,
+        "rmse": 0.17109039572978593,
+        "relative_l2": 0.22692323593809557
+      },
+      {
+        "op": [
+          27,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24238,
+        "rmse": 0.17210084657535074,
+        "relative_l2": 0.22794676028956354
+      },
+      {
+        "op": [
+          28,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24227,
+        "rmse": 0.17176647965860709,
+        "relative_l2": 0.2270114739984409
+      },
+      {
+        "op": [
+          28,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24238,
+        "rmse": 0.17310243014945817,
+        "relative_l2": 0.22829511450358075
+      },
+      {
+        "op": [
+          29,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24208,
+        "rmse": 0.18696009744284375,
+        "relative_l2": 0.21180315661096016
+      },
+      {
+        "op": [
+          29,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24244,
+        "rmse": 0.1886241402443764,
+        "relative_l2": 0.21331546013881203
+      },
+      {
+        "op": [
+          30,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24234,
+        "rmse": 0.1885802721879938,
+        "relative_l2": 0.2128898909344653
+      },
+      {
+        "op": [
+          30,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24249,
+        "rmse": 0.19042383914115843,
+        "relative_l2": 0.2141172479869951
+      },
+      {
+        "op": [
+          31,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24249,
+        "rmse": 0.19115163483548553,
+        "relative_l2": 0.21415416835470377
+      },
+      {
+        "op": [
+          31,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24256,
+        "rmse": 0.19572693525191825,
+        "relative_l2": 0.2170924545230228
+      },
+      {
+        "op": [
+          32,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24249,
+        "rmse": 0.1952565510435495,
+        "relative_l2": 0.21637596777315823
+      },
+      {
+        "op": [
+          32,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24268,
+        "rmse": 0.2035614832958953,
+        "relative_l2": 0.22283860006374553
+      },
+      {
+        "op": [
+          33,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24236,
+        "rmse": 0.22062054932734318,
+        "relative_l2": 0.20273372967710995
+      },
+      {
+        "op": [
+          33,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24232,
+        "rmse": 0.22917458765677337,
+        "relative_l2": 0.20917397131137586
+      },
+      {
+        "op": [
+          34,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24221,
+        "rmse": 0.22833004994817477,
+        "relative_l2": 0.20634653606377648
+      },
+      {
+        "op": [
+          34,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24248,
+        "rmse": 0.23757568013637567,
+        "relative_l2": 0.21257197497958588
+      },
+      {
+        "op": [
+          35,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24243,
+        "rmse": 0.23947870333957716,
+        "relative_l2": 0.21320069298121627
+      },
+      {
+        "op": [
+          35,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24332,
+        "rmse": 0.24994546992495043,
+        "relative_l2": 0.21961106235506933
+      },
+      {
+        "op": [
+          36,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24319,
+        "rmse": 0.2908080012885231,
+        "relative_l2": 0.2138353443441618
+      },
+      {
+        "op": [
+          36,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24300,
+        "rmse": 0.3022277708247583,
+        "relative_l2": 0.21837598810075926
+      },
+      {
+        "op": [
+          37,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24372,
+        "rmse": 0.307179260533603,
+        "relative_l2": 0.21476971231543523
+      },
+      {
+        "op": [
+          37,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24356,
+        "rmse": 0.3470396160694004,
+        "relative_l2": 0.22228998209267264
+      },
+      {
+        "op": [
+          38,
+          "linear_attention"
+        ],
+        "words": 24576,
+        "changed": 24341,
+        "rmse": 0.35393568968468586,
+        "relative_l2": 0.22185013353606045
+      },
+      {
+        "op": [
+          38,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24375,
+        "rmse": 0.3623792703469595,
+        "relative_l2": 0.22680444102593203
+      },
+      {
+        "op": [
+          39,
+          "full_attention"
+        ],
+        "words": 24576,
+        "changed": 24381,
+        "rmse": 0.3662108588961334,
+        "relative_l2": 0.2244006457069716
+      },
+      {
+        "op": [
+          39,
+          "routed_shared_mlp"
+        ],
+        "words": 24576,
+        "changed": 24377,
+        "rmse": 0.4109007262687538,
+        "relative_l2": 0.24190804389377796
+      }
+    ],
+    "decode": [
+      {
+        "op": [
+          0,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 0,
+        "rmse": 0.0,
+        "relative_l2": 0.0
+      },
+      {
+        "op": [
+          0,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 84249,
+        "rmse": 7.027978267527615e-05,
+        "relative_l2": 0.003524994239487396
+      },
+      {
+        "op": [
+          1,
+          "ngram_lookup"
+        ],
+        "words": 368640,
+        "changed": 83752,
+        "rmse": 7.928337279169977e-05,
+        "relative_l2": 0.0035863927465904556
+      },
+      {
+        "op": [
+          1,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 145848,
+        "rmse": 9.027214013905508e-05,
+        "relative_l2": 0.004083124779022748
+      },
+      {
+        "op": [
+          1,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 207345,
+        "rmse": 0.00019211372943454556,
+        "relative_l2": 0.008634685940125775
+      },
+      {
+        "op": [
+          2,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 209894,
+        "rmse": 0.00026179899609410937,
+        "relative_l2": 0.011566280744758173
+      },
+      {
+        "op": [
+          2,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 288221,
+        "rmse": 0.0006850968255205695,
+        "relative_l2": 0.027874656798434257
+      },
+      {
+        "op": [
+          3,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 310068,
+        "rmse": 0.0007877277405645194,
+        "relative_l2": 0.031410496122163414
+      },
+      {
+        "op": [
+          3,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 329734,
+        "rmse": 0.0012084190303410943,
+        "relative_l2": 0.04711484149843085
+      },
+      {
+        "op": [
+          4,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 336771,
+        "rmse": 0.001314808250128947,
+        "relative_l2": 0.049617260754921386
+      },
+      {
+        "op": [
+          4,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 341695,
+        "rmse": 0.0015368165561740622,
+        "relative_l2": 0.055503485174103646
+      },
+      {
+        "op": [
+          5,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 354134,
+        "rmse": 0.001877372702405317,
+        "relative_l2": 0.061577449067628263
+      },
+      {
+        "op": [
+          5,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 357073,
+        "rmse": 0.0022032125426592153,
+        "relative_l2": 0.07039796617863472
+      },
+      {
+        "op": [
+          6,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 357919,
+        "rmse": 0.0022904483818957126,
+        "relative_l2": 0.07208981666523723
+      },
+      {
+        "op": [
+          6,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 359176,
+        "rmse": 0.0026945808124816074,
+        "relative_l2": 0.0839501977953149
+      },
+      {
+        "op": [
+          7,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 358892,
+        "rmse": 0.002779446626521546,
+        "relative_l2": 0.08464379221786324
+      },
+      {
+        "op": [
+          7,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 359542,
+        "rmse": 0.0030890230757807716,
+        "relative_l2": 0.09262512339607379
+      },
+      {
+        "op": [
+          8,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 359367,
+        "rmse": 0.003276669339820662,
+        "relative_l2": 0.09532251463359233
+      },
+      {
+        "op": [
+          8,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 359770,
+        "rmse": 0.0035850382863549836,
+        "relative_l2": 0.10110685427406842
+      },
+      {
+        "op": [
+          9,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 359659,
+        "rmse": 0.003921474164985082,
+        "relative_l2": 0.10605448174251358
+      },
+      {
+        "op": [
+          9,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 360106,
+        "rmse": 0.004662160958269187,
+        "relative_l2": 0.12245678073552749
+      },
+      {
+        "op": [
+          10,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 359964,
+        "rmse": 0.005022034258977284,
+        "relative_l2": 0.12434200424326268
+      },
+      {
+        "op": [
+          10,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 360304,
+        "rmse": 0.005890262285743559,
+        "relative_l2": 0.14015235496220033
+      },
+      {
+        "op": [
+          11,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 360237,
+        "rmse": 0.0061437468100066246,
+        "relative_l2": 0.14373379512846957
+      },
+      {
+        "op": [
+          11,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 360579,
+        "rmse": 0.008178110518763756,
+        "relative_l2": 0.17927162771132765
+      },
+      {
+        "op": [
+          12,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 360449,
+        "rmse": 0.008519912438102689,
+        "relative_l2": 0.17816210120195713
+      },
+      {
+        "op": [
+          12,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 360601,
+        "rmse": 0.010920927215370852,
+        "relative_l2": 0.21260655558285046
+      },
+      {
+        "op": [
+          13,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 360490,
+        "rmse": 0.011654470830847193,
+        "relative_l2": 0.21203555605299296
+      },
+      {
+        "op": [
+          13,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 360699,
+        "rmse": 0.015544207879195785,
+        "relative_l2": 0.24241103971802053
+      },
+      {
+        "op": [
+          14,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 360544,
+        "rmse": 0.017293529931254225,
+        "relative_l2": 0.22913320118421296
+      },
+      {
+        "op": [
+          14,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 363888,
+        "rmse": 0.019126455936008573,
+        "relative_l2": 0.17382423911170186
+      },
+      {
+        "op": [
+          15,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 363838,
+        "rmse": 0.019784693462478804,
+        "relative_l2": 0.1776125574137418
+      },
+      {
+        "op": [
+          15,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 364297,
+        "rmse": 0.02105835656984117,
+        "relative_l2": 0.18642509851542746
+      },
+      {
+        "op": [
+          16,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 364159,
+        "rmse": 0.022737407538550695,
+        "relative_l2": 0.1923723793559383
+      },
+      {
+        "op": [
+          16,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 364229,
+        "rmse": 0.025543018434871657,
+        "relative_l2": 0.20703455998537523
+      },
+      {
+        "op": [
+          17,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 364158,
+        "rmse": 0.02895284710568211,
+        "relative_l2": 0.21645526197756856
+      },
+      {
+        "op": [
+          17,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 364255,
+        "rmse": 0.04054377522104386,
+        "relative_l2": 0.26369439355773944
+      },
+      {
+        "op": [
+          18,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 364150,
+        "rmse": 0.04684233006349531,
+        "relative_l2": 0.2635797037756399
+      },
+      {
+        "op": [
+          18,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365298,
+        "rmse": 0.051935738101016066,
+        "relative_l2": 0.27975770683680345
+      },
+      {
+        "op": [
+          19,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 365271,
+        "rmse": 0.05268171594218044,
+        "relative_l2": 0.2826999720696129
+      },
+      {
+        "op": [
+          19,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365349,
+        "rmse": 0.05460249994804438,
+        "relative_l2": 0.2883591426179886
+      },
+      {
+        "op": [
+          20,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365359,
+        "rmse": 0.05486885710150758,
+        "relative_l2": 0.2882010608682075
+      },
+      {
+        "op": [
+          20,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365612,
+        "rmse": 0.05794533343932323,
+        "relative_l2": 0.29544639155987323
+      },
+      {
+        "op": [
+          21,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365437,
+        "rmse": 0.0607901943937369,
+        "relative_l2": 0.3038795965869387
+      },
+      {
+        "op": [
+          21,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365487,
+        "rmse": 0.06535675671390959,
+        "relative_l2": 0.3184674343643179
+      },
+      {
+        "op": [
+          22,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365394,
+        "rmse": 0.07318727906226878,
+        "relative_l2": 0.31191700083106944
+      },
+      {
+        "op": [
+          22,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365647,
+        "rmse": 0.13050532846404053,
+        "relative_l2": 0.4250572312992924
+      },
+      {
+        "op": [
+          23,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 365579,
+        "rmse": 0.13593948064684933,
+        "relative_l2": 0.4138451357564236
+      },
+      {
+        "op": [
+          23,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365712,
+        "rmse": 0.1744977827145659,
+        "relative_l2": 0.4463584438889275
+      },
+      {
+        "op": [
+          24,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365687,
+        "rmse": 0.17537803040998395,
+        "relative_l2": 0.44395827617712813
+      },
+      {
+        "op": [
+          24,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365831,
+        "rmse": 0.1803604945389591,
+        "relative_l2": 0.44791377206823535
+      },
+      {
+        "op": [
+          25,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365760,
+        "rmse": 0.20480711537016613,
+        "relative_l2": 0.3885684706969607
+      },
+      {
+        "op": [
+          25,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 365895,
+        "rmse": 0.20898708153749676,
+        "relative_l2": 0.39334617035660574
+      },
+      {
+        "op": [
+          26,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 365738,
+        "rmse": 0.22061224935124463,
+        "relative_l2": 0.3803054061709192
+      },
+      {
+        "op": [
+          26,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366257,
+        "rmse": 0.38010569531563687,
+        "relative_l2": 0.5619436853418253
+      },
+      {
+        "op": [
+          27,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 366058,
+        "rmse": 0.3821734841403951,
+        "relative_l2": 0.558594192436136
+      },
+      {
+        "op": [
+          27,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366160,
+        "rmse": 0.38332331952569393,
+        "relative_l2": 0.5590721068934459
+      },
+      {
+        "op": [
+          28,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366212,
+        "rmse": 0.3847419410456751,
+        "relative_l2": 0.5539042410421186
+      },
+      {
+        "op": [
+          28,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366134,
+        "rmse": 0.38638103627521986,
+        "relative_l2": 0.5546216671801656
+      },
+      {
+        "op": [
+          29,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366120,
+        "rmse": 0.42367009432828173,
+        "relative_l2": 0.48257239560158866
+      },
+      {
+        "op": [
+          29,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366300,
+        "rmse": 0.4263710719162028,
+        "relative_l2": 0.48315174856860954
+      },
+      {
+        "op": [
+          30,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366146,
+        "rmse": 0.4273744372457395,
+        "relative_l2": 0.48334953840431966
+      },
+      {
+        "op": [
+          30,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366267,
+        "rmse": 0.42987188756045414,
+        "relative_l2": 0.48448790779772244
+      },
+      {
+        "op": [
+          31,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 366254,
+        "rmse": 0.43194860935454354,
+        "relative_l2": 0.48444621294684903
+      },
+      {
+        "op": [
+          31,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366299,
+        "rmse": 0.43648668803110136,
+        "relative_l2": 0.4858526247691844
+      },
+      {
+        "op": [
+          32,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366237,
+        "rmse": 0.43761452684928726,
+        "relative_l2": 0.48422075812928983
+      },
+      {
+        "op": [
+          32,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366425,
+        "rmse": 0.44278728340819223,
+        "relative_l2": 0.4871802267020708
+      },
+      {
+        "op": [
+          33,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366249,
+        "rmse": 0.5034962090393457,
+        "relative_l2": 0.3829187558554788
+      },
+      {
+        "op": [
+          33,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366241,
+        "rmse": 0.510161967650387,
+        "relative_l2": 0.38610895324631156
+      },
+      {
+        "op": [
+          34,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366241,
+        "rmse": 0.5113589655398784,
+        "relative_l2": 0.38385000422918686
+      },
+      {
+        "op": [
+          34,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366324,
+        "rmse": 0.5168081641383516,
+        "relative_l2": 0.3858908698845622
+      },
+      {
+        "op": [
+          35,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 366326,
+        "rmse": 0.5202443341522442,
+        "relative_l2": 0.3863611268682421
+      },
+      {
+        "op": [
+          35,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366865,
+        "rmse": 0.5284509025266244,
+        "relative_l2": 0.388252886604344
+      },
+      {
+        "op": [
+          36,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366721,
+        "rmse": 0.7012597815253937,
+        "relative_l2": 0.38061593102945784
+      },
+      {
+        "op": [
+          36,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366748,
+        "rmse": 0.7057231381582896,
+        "relative_l2": 0.37895050681228987
+      },
+      {
+        "op": [
+          37,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366528,
+        "rmse": 0.7122358298594734,
+        "relative_l2": 0.3727804260085382
+      },
+      {
+        "op": [
+          37,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366676,
+        "rmse": 0.7391128470718755,
+        "relative_l2": 0.37200215437081
+      },
+      {
+        "op": [
+          38,
+          "linear_attention"
+        ],
+        "words": 368640,
+        "changed": 366604,
+        "rmse": 0.7468127217545639,
+        "relative_l2": 0.3642208148826562
+      },
+      {
+        "op": [
+          38,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366767,
+        "rmse": 0.7534203953628263,
+        "relative_l2": 0.36665911897441783
+      },
+      {
+        "op": [
+          39,
+          "full_attention"
+        ],
+        "words": 368640,
+        "changed": 366521,
+        "rmse": 0.7581914518994382,
+        "relative_l2": 0.3635824330101674
+      },
+      {
+        "op": [
+          39,
+          "routed_shared_mlp"
+        ],
+        "words": 368640,
+        "changed": 366691,
+        "rmse": 0.7901265295789991,
+        "relative_l2": 0.36076410281075416
+      }
+    ]
+  },
+  "sha256": {
+    "plan": "358de081d643c9a2ca3e07e8ed5657ba3a0f0dc9f1ad12616de2157c397562fe",
+    "requests": "8783f62ee43f0a66dca8eeb451d3a64339a4509f000cb0c784da588287090913",
+    "control": "b5eedff145f602fd2cb005c7404d3d8aee7a55ca68b13cdf034861060c18972f",
+    "trial": "f6278ad8275e8b99d0efec7349ca448a418cedf378b977f0cea90aa4b55dd750"
+  }
+}

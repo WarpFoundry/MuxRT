@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Matched histories](graph-drift/) tracked 81 residual boundaries across 48 positions. The MLP-only trial diverged at the first expert merge and changed five winners under the same input IDs.
+
 [Residual merge trials](merge-policy/) reduced isolated BF16 differences but scored 238 and 245 versus 247 on development. Both increased distinct losses. Keep the uniform worker unchanged.
 
 [Full-vocabulary replay](job-order/) reversed MuxRT expert jobs without changing any of 274,145,280 FP32 scores. No development winner was tied. The 19 distinct losses remain.

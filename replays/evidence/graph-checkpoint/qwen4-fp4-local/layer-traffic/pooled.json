@@ -1,0 +1,215 @@
+[
+  {
+    "nodes": 2043,
+    "tokens": 128,
+    "kind": "flat",
+    "requests": 36,
+    "unique_scores": 1,
+    "unique_ids": 1,
+    "first_variable_layer": null,
+    "initial_counts": [
+      [
+        16,
+        21,
+        16
+      ]
+    ]
+  },
+  {
+    "nodes": 2043,
+    "tokens": 128,
+    "kind": "other",
+    "requests": 36,
+    "unique_scores": 1,
+    "unique_ids": 1,
+    "first_variable_layer": null,
+    "initial_counts": [
+      [
+        189,
+        161,
+        156
+      ]
+    ]
+  },
+  {
+    "nodes": 2043,
+    "tokens": 128,
+    "kind": "same",
+    "requests": 33,
+    "unique_scores": 1,
+    "unique_ids": 1,
+    "first_variable_layer": null,
+    "initial_counts": [
+      [
+        186,
+        140,
+        163
+      ]
+    ]
+  },
+  {
+    "nodes": 2043,
+    "tokens": 128,
+    "kind": "suffix",
+    "requests": 36,
+    "unique_scores": 1,
+    "unique_ids": 1,
+    "first_variable_layer": null,
+    "initial_counts": [
+      [
+        158,
+        140,
+        125
+      ]
+    ]
+  },
+  {
+    "nodes": 2121,
+    "tokens": 129,
+    "kind": "flat",
+    "requests": 25,
+    "unique_scores": 25,
+    "unique_ids": 1,
+    "first_variable_layer": 3,
+    "initial_counts": [
+      [
+        16,
+        21,
+        16
+      ]
+    ]
+  },
+  {
+    "nodes": 2121,
+    "tokens": 129,
+    "kind": "other",
+    "requests": 27,
+    "unique_scores": 14,
+    "unique_ids": 1,
+    "first_variable_layer": 7,
+    "initial_counts": [
+      [
+        188,
+        160,
+        157
+      ]
+    ]
+  },
+  {
+    "nodes": 2121,
+    "tokens": 129,
+    "kind": "same",
+    "requests": 25,
+    "unique_scores": 19,
+    "unique_ids": 1,
+    "first_variable_layer": 15,
+    "initial_counts": [
+      [
+        186,
+        140,
+        163
+      ]
+    ]
+  },
+  {
+    "nodes": 2121,
+    "tokens": 129,
+    "kind": "suffix",
+    "requests": 25,
+    "unique_scores": 13,
+    "unique_ids": 1,
+    "first_variable_layer": 8,
+    "initial_counts": [
+      [
+        161,
+        135,
+        129
+      ]
+    ]
+  },
+  {
+    "nodes": 2397,
+    "tokens": 128,
+    "kind": "same",
+    "requests": 3,
+    "unique_scores": 3,
+    "unique_ids": 1,
+    "first_variable_layer": 8,
+    "initial_counts": [
+      [
+        186,
+        142,
+        164
+      ]
+    ]
+  },
+  {
+    "nodes": 2397,
+    "tokens": 129,
+    "kind": "flat",
+    "requests": 11,
+    "unique_scores": 11,
+    "unique_ids": 1,
+    "first_variable_layer": 1,
+    "initial_counts": [
+      [
+        16,
+        20,
+        16
+      ],
+      [
+        16,
+        21,
+        16
+      ]
+    ]
+  },
+  {
+    "nodes": 2397,
+    "tokens": 129,
+    "kind": "other",
+    "requests": 9,
+    "unique_scores": 5,
+    "unique_ids": 1,
+    "first_variable_layer": 11,
+    "initial_counts": [
+      [
+        188,
+        160,
+        157
+      ]
+    ]
+  },
+  {
+    "nodes": 2397,
+    "tokens": 129,
+    "kind": "same",
+    "requests": 11,
+    "unique_scores": 11,
+    "unique_ids": 1,
+    "first_variable_layer": 11,
+    "initial_counts": [
+      [
+        186,
+        142,
+        164
+      ]
+    ]
+  },
+  {
+    "nodes": 2397,
+    "tokens": 129,
+    "kind": "suffix",
+    "requests": 11,
+    "unique_scores": 8,
+    "unique_ids": 1,
+    "first_variable_layer": 7,
+    "initial_counts": [
+      [
+        161,
+        135,
+        128
+      ]
+    ]
+  }
+]

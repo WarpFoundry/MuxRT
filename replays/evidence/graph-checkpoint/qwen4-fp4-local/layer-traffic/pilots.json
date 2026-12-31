@@ -1,0 +1,188 @@
+[
+  [
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "flat",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "other",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "same",
+      "requests": 11,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "suffix",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "flat",
+      "requests": 9,
+      "vectors": 9
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "other",
+      "requests": 10,
+      "vectors": 8
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "same",
+      "requests": 9,
+      "vectors": 7
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "suffix",
+      "requests": 9,
+      "vectors": 6
+    },
+    {
+      "nodes": 2397,
+      "tokens": 128,
+      "kind": "same",
+      "requests": 1,
+      "vectors": 1
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "flat",
+      "requests": 3,
+      "vectors": 3
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "other",
+      "requests": 2,
+      "vectors": 2
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "same",
+      "requests": 3,
+      "vectors": 3
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "suffix",
+      "requests": 3,
+      "vectors": 3
+    }
+  ],
+  [
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "flat",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "other",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "same",
+      "requests": 11,
+      "vectors": 1
+    },
+    {
+      "nodes": 2043,
+      "tokens": 128,
+      "kind": "suffix",
+      "requests": 12,
+      "vectors": 1
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "flat",
+      "requests": 8,
+      "vectors": 8
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "other",
+      "requests": 8,
+      "vectors": 6
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "same",
+      "requests": 8,
+      "vectors": 7
+    },
+    {
+      "nodes": 2121,
+      "tokens": 129,
+      "kind": "suffix",
+      "requests": 8,
+      "vectors": 8
+    },
+    {
+      "nodes": 2397,
+      "tokens": 128,
+      "kind": "same",
+      "requests": 1,
+      "vectors": 1
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "flat",
+      "requests": 4,
+      "vectors": 4
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "other",
+      "requests": 4,
+      "vectors": 4
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "same",
+      "requests": 4,
+      "vectors": 4
+    },
+    {
+      "nodes": 2397,
+      "tokens": 129,
+      "kind": "suffix",
+      "requests": 4,
+      "vectors": 3
+    }
+  ]
+]

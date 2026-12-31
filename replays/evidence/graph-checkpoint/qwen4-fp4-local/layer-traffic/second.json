@@ -1,0 +1,166 @@
+[
+  {
+    "graph": 11,
+    "capacity": 128,
+    "requests": 47,
+    "groups": [
+      {
+        "kind": "flat",
+        "n": 128,
+        "requests": 12,
+        "score_vectors": 1,
+        "winners": 1,
+        "transfer_vectors": 1,
+        "first_variable_layer": null,
+        "variable_layers": 0,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "other",
+        "n": 128,
+        "requests": 12,
+        "score_vectors": 1,
+        "winners": 1,
+        "transfer_vectors": 1,
+        "first_variable_layer": null,
+        "variable_layers": 0,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "same",
+        "n": 128,
+        "requests": 11,
+        "score_vectors": 1,
+        "winners": 1,
+        "transfer_vectors": 1,
+        "first_variable_layer": null,
+        "variable_layers": 0,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "suffix",
+        "n": 128,
+        "requests": 12,
+        "score_vectors": 1,
+        "winners": 1,
+        "transfer_vectors": 1,
+        "first_variable_layer": null,
+        "variable_layers": 0,
+        "same_traffic_different_scores": 0
+      }
+    ]
+  },
+  {
+    "graph": 8,
+    "capacity": 256,
+    "requests": 29,
+    "groups": [
+      {
+        "kind": "flat",
+        "n": 129,
+        "requests": 7,
+        "score_vectors": 7,
+        "winners": 1,
+        "transfer_vectors": 7,
+        "first_variable_layer": 3,
+        "variable_layers": 35,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "other",
+        "n": 129,
+        "requests": 8,
+        "score_vectors": 7,
+        "winners": 1,
+        "transfer_vectors": 7,
+        "first_variable_layer": 8,
+        "variable_layers": 31,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "same",
+        "n": 129,
+        "requests": 7,
+        "score_vectors": 6,
+        "winners": 1,
+        "transfer_vectors": 6,
+        "first_variable_layer": 15,
+        "variable_layers": 20,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "suffix",
+        "n": 129,
+        "requests": 7,
+        "score_vectors": 4,
+        "winners": 1,
+        "transfer_vectors": 4,
+        "first_variable_layer": 11,
+        "variable_layers": 27,
+        "same_traffic_different_scores": 0
+      }
+    ]
+  },
+  {
+    "graph": 2,
+    "capacity": 512,
+    "requests": 20,
+    "groups": [
+      {
+        "kind": "same",
+        "n": 128,
+        "requests": 1,
+        "score_vectors": 1,
+        "winners": 1,
+        "transfer_vectors": 1,
+        "first_variable_layer": null,
+        "variable_layers": 0,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "flat",
+        "n": 129,
+        "requests": 5,
+        "score_vectors": 5,
+        "winners": 1,
+        "transfer_vectors": 5,
+        "first_variable_layer": 5,
+        "variable_layers": 31,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "other",
+        "n": 129,
+        "requests": 4,
+        "score_vectors": 4,
+        "winners": 1,
+        "transfer_vectors": 3,
+        "first_variable_layer": 11,
+        "variable_layers": 24,
+        "same_traffic_different_scores": 1
+      },
+      {
+        "kind": "same",
+        "n": 129,
+        "requests": 5,
+        "score_vectors": 5,
+        "winners": 1,
+        "transfer_vectors": 5,
+        "first_variable_layer": 11,
+        "variable_layers": 27,
+        "same_traffic_different_scores": 0
+      },
+      {
+        "kind": "suffix",
+        "n": 129,
+        "requests": 5,
+        "score_vectors": 5,
+        "winners": 1,
+        "transfer_vectors": 5,
+        "first_variable_layer": 7,
+        "variable_layers": 31,
+        "same_traffic_different_scores": 0
+      }
+    ]
+  }
+]

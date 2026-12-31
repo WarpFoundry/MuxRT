@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Layer transfer tracing](layer-traffic/) found different Flare scores at the minimum device pool. One terminal graph showed different transfer counts by layer 1, before the first full attention layer.
+
 [Shared projection dispatch](fanout-span/) reduced the 512-token native first step from 606.55 to 599.62 ms on changing prompts. All 1,080 vocabulary rows matched the control.
 
 [Long prefill matrix scheduling](matrix-prefill/) reduced the 512-token native first step from 611.33 to 452.96 ms. Development accuracy fell from 245 to 234 correct out of 384. The worker keeps its existing dispatch.

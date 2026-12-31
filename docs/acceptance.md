@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 重复性（2026-12-31）**　[相同顺序的 256 条请求](../replays/evidence/graph-checkpoint/qwen4-fp4-local/request-order/)中，MuxRT 的 246 次重复请求全词表分数逐位一致。Flare 在 297 Token 的 8 对连续相同请求中有 2 对首选不同，均无并列。尚未通过精度和速度验收。
+
 **Qwen4 完整请求对照（2026-12-31）**　[两遍开发集逐题追踪](../replays/evidence/graph-checkpoint/qwen4-fp4-local/request-graphs/)中，Flare 换答案的 37 题两次都使用相同的图序列，其中 31 题两次最高分均唯一。MuxRT 已存答案分别漏掉 Flare 答对的 13、16 题，合计 21 道不同的题。该诊断未重新测速，未通过精度验收。
 
 **Qwen4 首层混合输出（2026-12-31）**　[三档计算图独立复放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/mixer-stages/)中，原生试验路径在 3,072 个输入位置上与对应图的投影、激活和合并输出逐元素一致。相同输入在 Flare 的 128 行与 256 行图间有 127 个位置的合并输出不同。推广到各层后，开发集答对数从 245 降至 240，未进入默认路径。

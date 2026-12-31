@@ -731,3 +731,11 @@ Exit 1 with a completed report indicates a measured miss. The offline
 checker returns 2 for invalid evidence. Use test-alternating.sh for CPU
 regression tests. This diagnostic cannot certify per-request alternation,
 historical retention, device times or peak memory.
+
+### Repeat checks
+
+Pipe native one-token raw logits to `check-repeat REQUESTS.jsonl VOCAB_SIZE`.
+Each input expects one finite FP32 row in request order. The checker retains
+the first row per distinct input and reports bit differences across all scores.
+Exit 0 means identical repeats, 1 indicates drift and 2 indicates invalid
+data or no repeats. Run `bash check-repeat.sh` for fixture tests.

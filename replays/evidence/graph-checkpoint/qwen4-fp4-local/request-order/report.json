@@ -1,0 +1,489 @@
+{
+  "requests": 256,
+  "distinct_inputs": 10,
+  "native_repeat_rows": 246,
+  "native_changed_scores": 0,
+  "by_target": [
+    {
+      "tokens": 128,
+      "requests": 32,
+      "paths": [
+        [
+          128
+        ]
+      ],
+      "top_five": 1,
+      "flare_ids": [
+        13
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        13
+      ]
+    },
+    {
+      "tokens": 129,
+      "requests": 32,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 26,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 256,
+      "requests": 32,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 32,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 297,
+      "requests": 32,
+      "paths": [
+        [
+          512
+        ]
+      ],
+      "top_five": 32,
+      "flare_ids": [
+        36,
+        37,
+        40
+      ],
+      "tied": 5,
+      "muxrt_ids": [
+        40
+      ]
+    }
+  ],
+  "by_condition": [
+    {
+      "tokens": 128,
+      "predecessor": "same",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          128
+        ]
+      ],
+      "top_five": 1,
+      "flare_ids": [
+        13
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        13
+      ]
+    },
+    {
+      "tokens": 128,
+      "predecessor": "short",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          128
+        ]
+      ],
+      "top_five": 1,
+      "flare_ids": [
+        13
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        13
+      ]
+    },
+    {
+      "tokens": 128,
+      "predecessor": "equal_length",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          128
+        ]
+      ],
+      "top_five": 1,
+      "flare_ids": [
+        13
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        13
+      ]
+    },
+    {
+      "tokens": 128,
+      "predecessor": "long",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          128
+        ]
+      ],
+      "top_five": 1,
+      "flare_ids": [
+        13
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        13
+      ]
+    },
+    {
+      "tokens": 129,
+      "predecessor": "same",
+      "previous_paths": [
+        [
+          256
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 129,
+      "predecessor": "short",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 129,
+      "predecessor": "equal_length",
+      "previous_paths": [
+        [
+          256
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 129,
+      "predecessor": "long",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 6,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 256,
+      "predecessor": "same",
+      "previous_paths": [
+        [
+          256
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 256,
+      "predecessor": "short",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 256,
+      "predecessor": "equal_length",
+      "previous_paths": [
+        [
+          256
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 256,
+      "predecessor": "long",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          256
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        248044
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        248044
+      ]
+    },
+    {
+      "tokens": 297,
+      "predecessor": "same",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          512
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        36,
+        37,
+        40
+      ],
+      "tied": 2,
+      "muxrt_ids": [
+        40
+      ]
+    },
+    {
+      "tokens": 297,
+      "predecessor": "short",
+      "previous_paths": [
+        [
+          128
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          512
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        36,
+        37,
+        40
+      ],
+      "tied": 1,
+      "muxrt_ids": [
+        40
+      ]
+    },
+    {
+      "tokens": 297,
+      "predecessor": "equal_length",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          512
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        36,
+        37,
+        40
+      ],
+      "tied": 2,
+      "muxrt_ids": [
+        40
+      ]
+    },
+    {
+      "tokens": 297,
+      "predecessor": "long",
+      "previous_paths": [
+        [
+          512
+        ]
+      ],
+      "requests": 8,
+      "paths": [
+        [
+          512
+        ]
+      ],
+      "top_five": 8,
+      "flare_ids": [
+        37,
+        40
+      ],
+      "tied": 0,
+      "muxrt_ids": [
+        40
+      ]
+    }
+  ],
+  "immediate": [
+    {
+      "tokens": 128,
+      "pairs": 8,
+      "changed_path": 0,
+      "changed_scores": 0,
+      "changed_ids": 0,
+      "changed_unique": 0
+    },
+    {
+      "tokens": 129,
+      "pairs": 8,
+      "changed_path": 0,
+      "changed_scores": 8,
+      "changed_ids": 0,
+      "changed_unique": 0
+    },
+    {
+      "tokens": 256,
+      "pairs": 8,
+      "changed_path": 0,
+      "changed_scores": 8,
+      "changed_ids": 0,
+      "changed_unique": 0
+    },
+    {
+      "tokens": 297,
+      "pairs": 8,
+      "changed_path": 0,
+      "changed_scores": 8,
+      "changed_ids": 2,
+      "changed_unique": 2
+    }
+  ]
+}

@@ -7,7 +7,7 @@ if [[ $# == 2 ]];then
 fi
 cd "$(dirname "$0")"
 report(){
-    jq -es --slurpfile events "$1" --slurpfile catalog ../gb206-replay/graph-operands.json \
+    jq -L . -es --slurpfile events "$1" --slurpfile catalog ../gb206-replay/graph-operands.json \
         --slurpfile labels ../routed-batches/questions-tokens.json \
         --slurpfile sizes ../matrix-routes/lengths.json --slurpfile native ../grouped-strides/answers.json \
         -f report.jq "$2"

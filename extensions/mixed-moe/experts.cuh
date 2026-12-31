@@ -601,13 +601,18 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
 #include "gate_replay.cuh"
 #endif
 
+// One maximum grant of eight routed coefficients and a shared gain per row.
+struct BatchWeights {
+    static constexpr size_t capacity=512*9;
+    float data[capacity];
+};
 struct RowWeights {
     float data[ExpertWave::limit+1];
 };
-template<bool single=false>
+template<bool embedded=false, class Local=RowWeights>
 __global__ void reduce_routes(const float* values,const float* weights,float* out,unsigned hidden,unsigned k,
-                              RowWeights local={}) {
-    if constexpr (single) weights=local.data;
+                              const __grid_constant__ Local local={}) {
+    if constexpr (embedded) weights=local.data;
     unsigned j=blockIdx.x*blockDim.x+threadIdx.x;
     if (j>=hidden) return;
     size_t row=blockIdx.y;
@@ -950,7 +955,11 @@ public:
             gains[i]=1.f/(1.f+std::exp(-rank_score(keys[k_])));
         }
         if (single) std::sort(order,order+k_);
-        else checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
+        // Pass bounded weights with the reduction launch so dispatch can overlap
+        // the shared branch. Larger shapes keep the workspace transfer.
+        const bool inline_weights=weights.size()<=BatchWeights::capacity;
+        if (!inline_weights)
+            checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
         const bool retain=cache_.retention()!=0;
         auto dispatch=[&](auto wave) {
             using Batch=decltype(wave);
@@ -1022,6 +1031,11 @@ public:
             RowWeights local{};
             std::copy(weights.begin(),weights.end(),local.data);
             reduce_routes<true><<<(hidden_+127)/128,128>>>(scratch.values.data(),nullptr,out,hidden_,k_,local);
+        } else if (inline_weights) {
+            BatchWeights local{};
+            std::copy(weights.begin(),weights.end(),local.data);
+            reduce_routes<true><<<dim3((hidden_+127)/128,rows),128>>>(
+                scratch.values.data(),nullptr,out,hidden_,k_,local);
         } else reduce_routes<false><<<dim3((hidden_+127)/128,rows),128>>>(
             scratch.values.data(),scratch.weights.data(),out,hidden_,k_);
         checked(cudaGetLastError());

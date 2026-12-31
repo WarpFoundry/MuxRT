@@ -846,10 +846,10 @@ int main(int argc,char** argv) try {
         }
     }
     SparseLayer batched(wide,"model.language_model.layers.19.mlp.",256,8,512);
-    // Cross the density threshold and a partial wave using identical
+    // Cross density, partial wave and parameter size boundaries using identical
     // per-token routes. The two-slot cache must flush before any reuse.
     {
-        constexpr unsigned length=129;
+        constexpr unsigned length=513;
         RoutedRows long_rows(length,2048,8,512);
         Buffer<__nv_bfloat16> inputs(length*2048);
         Buffer<float> outputs(length*2048);
@@ -861,11 +861,11 @@ int main(int argc,char** argv) try {
         }
         checked(cudaMemcpy(inputs.data(),repeated.data(),length*4096,cudaMemcpyHostToDevice));
         for (auto* layer : {&block,&batched}) {
-            for (auto n : {127u,128u,length}) {
+            for (auto n : {127u,128u,129u,511u,512u,length}) {
                 layer->prefill(inputs.data(),outputs.data(),n,long_rows,false);
                 checked(cudaMemcpy(actual.data(),outputs.data(),n*8192,cudaMemcpyDeviceToHost));
                 if (std::memcmp(actual.data(),expected.data(),n*8192))
-                    throw std::runtime_error("route dispatch changed across density threshold");
+                    throw std::runtime_error("route dispatch changed across density or coefficient boundary");
             }
         }
     }

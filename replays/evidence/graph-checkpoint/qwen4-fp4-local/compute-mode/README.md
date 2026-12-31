@@ -10,3 +10,19 @@ The matrix fixture comes from the three warmup prompts in the [earlier service r
 ## Development screen
 
 The isolated router patch applied inside extensions/mixed-moe at e7092ae7 uses a single BF16 matrix accumulation chain for the router on spans of 128 or more and a separate shared gate. The [frozen development protocol](../routed-activation/) yielded 241/384 correct. It missed 22 and 18 questions that Flare answered correctly in its two passes, including 14 correct in both. The previous matrix policy scored 249/384 with six such misses. Reject this change. The held-out questions were excluded.
+
+## Incremental versus full-history computation
+
+**Six of nine lengths failed strict recomputation.** At the second prediction after prompts of 127, 128, 129, 256, 511 and 1,009 tokens, appending the generated token to the prompt and recomputing in bulk changed every FP32 vocabulary score. The winning ID also changed at 127 (70182 to 87392) and 256 (220 to 16). The stream harness still reports an error on each mismatch. The 16-, 512- and 513-token prompts matched all three predictions at all 248,320 positions.
+
+The diagnostic resets a second session and reruns the original prompt chunks followed by one-token decode grants on the same history. At every failing position that replay matched the incremental scores bit for bit. A change of execution schedule is sufficient to trigger divergence in these examples. This does not identify which arithmetic operation first diverged. No alternate replay counts as passing the strict test.
+
+Use the native matrix build command from [check-matrix.sh](../../../../../extensions/mixed-moe/check-matrix.sh) with the installed descriptor. The following requests use synthetic inputs. The harness stops each failing request at its first mismatch. Extract the diagnostic objects from stderr and compare them with [delta.jsonl](delta.jsonl).
+
+```sh
+jq -nc '16,127,128,129,256,511,512,513,1009 | . as $n |
+  {input_ids:[range(0;$n)|(.%97)+16],max_new_tokens:3,verify_recompute:true}' > rec-input
+"$STREAM" "$MODEL" "$LAYOUT" --execution "$DEPLOY/package/plugin.json" "$GPU_UUID" \
+  <rec-input >result.jsonl 2>result.log
+grep '^{"different_scores"' result.log | cmp - delta.jsonl
+```

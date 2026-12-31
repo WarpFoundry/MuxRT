@@ -1,0 +1,9 @@
+{"elapsed_ms":557.232648,"expert_bytes":11814764544,"hits":6826,"host_restores":{"decode":0,"prefill":0,"slot_bytes":1769472},"loads":0,"logits":[15.420759201049805,14.907343864440918,13.727855682373047],"ms":[433.499014,65.845135,57.725564],"token_ids":[1803,6281,271],"verified_positions":3,"verified_width":248320}
+{"error":"incremental logits differ from full recomputation"}
+{"error":"incremental logits differ from full recomputation"}
+{"error":"incremental logits differ from full recomputation"}
+{"error":"incremental logits differ from full recomputation"}
+{"error":"incremental logits differ from full recomputation"}
+{"elapsed_ms":1036.997713,"expert_bytes":11814764544,"hits":16039,"host_restores":{"decode":0,"prefill":0,"slot_bytes":1769472},"loads":0,"logits":[16.05611801147461,17.75209617614746,14.256839752197266],"ms":[490.424801,272.245275,274.192521],"token_ids":[10673,45,198],"verified_positions":3,"verified_width":248320}
+{"elapsed_ms":1065.06151,"expert_bytes":11814764544,"hits":16873,"host_restores":{"decode":0,"prefill":0,"slot_bytes":1769472},"loads":0,"logits":[15.50552749633789,15.976709365844727,13.399127960205078],"ms":[515.346577,273.639987,275.939944],"token_ids":[44,45,198],"verified_positions":3,"verified_width":248320}
+{"error":"incremental logits differ from full recomputation"}

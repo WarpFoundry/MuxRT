@@ -99,9 +99,33 @@ int main(int argc,char** argv) try {
                 auto all=model.forward(*reference,history.data(),a4 ? prompt.size() : history.size(),a4);
                 if (a4 && i) all=model.forward(*reference,history.data()+prompt.size(),i);
                 if (all.size()!=248320 || scores.size()!=all.size() ||
-                    std::memcmp(all.data(),scores.data(),scores.size()*sizeof(float)) ||
                     reference->position()!=session.position())
+                    throw std::runtime_error("invalid recomputation shape or position");
+                if (std::memcmp(all.data(),scores.data(),scores.size()*sizeof(float))) {
+                    // Keep the strict full-history failure. Rebuild the same
+                    // history again with the original prompt/decode boundary
+                    // to distinguish a schedule change from state drift.
+                    reference->reset();
+                    std::vector<float> replay;
+                    for (size_t j=0;j<prompt.size();j+=step) {
+                        const auto n=std::min(step,prompt.size()-j);
+                        replay=model.forward(*reference,history.data()+j,n,a4,j+n==prompt.size());
+                    }
+                    for (size_t j=prompt.size();j<history.size();++j)
+                        replay=model.forward(*reference,history.data()+j,1);
+                    size_t different=0;
+                    for (size_t j=0;j<scores.size();++j)
+                        different+=std::memcmp(&scores[j],&all[j],sizeof(float))!=0;
+                    auto winner=[](const auto& v){return std::max_element(v.begin(),v.end())-v.begin();};
+                    const bool identical=reference->position()==session.position() &&
+                        replay.size()==scores.size() &&
+                        !std::memcmp(replay.data(),scores.data(),scores.size()*sizeof(float));
+                    std::cerr<<Json{{"history",history.size()},{"prompt",prompt.size()},
+                        {"step",step},{"different_scores",different},{"width",scores.size()},
+                        {"same_schedule_exact",identical},{"incremental_id",winner(scores)},
+                        {"recomputed_id",winner(all)}}<<std::endl;
                     throw std::runtime_error("incremental logits differ from full recomputation");
+                }
                 result["verified_positions"]=i+1;
                 result["verified_width"]=scores.size();
             }

@@ -25,3 +25,15 @@ gzip -dc router.jsonl.gz |jq -es -f ../joint-prefill/picks.jq |
        {ok:($pred[$q]==$y),a:($a[0][$q][1]==$y),b:($b[0][$q][1]==$y)}] |
     [(map(select(.ok))|length),(map(select((.ok|not) and .a))|length),
      (map(select((.ok|not) and .b))|length),(map(select((.ok|not) and .a and .b))|length)]==[241,22,18,14]'
+# Check that strict failures remain visible alongside the diagnostic replay.
+jq -es --slurpfile delta delta.jsonl '
+    [16,127,128,129,256,511,512,513,1009] as $sizes |
+    length==9 and
+    ([to_entries[] | select(.value.error!=null) | $sizes[.key]]==($delta|map(.prompt))) and
+    all(.[]; if .error then .error=="incremental logits differ from full recomputation"
+        else .verified_width==248320 and .verified_positions==3 and (.token_ids|length)==3 end) and
+    ($delta|map(.prompt)==[127,128,129,256,511,1009]) and
+    all($delta[]; .same_schedule_exact==true and .history==.prompt+1 and .step==512 and
+         .width==248320 and .different_scores==.width) and
+    ([$delta[]|select(.incremental_id!=.recomputed_id)|.prompt]==[127,256])
+' recomputed.jsonl

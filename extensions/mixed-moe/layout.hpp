@@ -119,6 +119,11 @@ class Layout {
         const auto& spec = rules.at(rule);
         const auto& encoding = spec.at("quant_algo");
         const bool mx = encoding=="MXFP8";
+        // The text execution plan requires calibrated W4A16 routed experts.
+        // An optional layout cannot supply a missing checkpoint tensor.
+        if (base.rfind("model.language_model.layers.",0)==0 &&
+            base.find(".mlp.experts.")!=std::string::npos)
+            require(encoding=="W4A16_NVFP4" && tensors_.count(base+".input_scale"),name);
         require((!item || item->at("encoding")==encoding) &&
                 (mx || encoding=="W4A16_NVFP4" || encoding=="NVFP4"),name);
         const size_t group = mx ? 32 : 16;

@@ -58,3 +58,41 @@ if "$tmp/check" "$root" "$tmp/bad" </dev/null 2>"$tmp/error"; then
 fi
 grep -F 'inconsistent mixed layout: model.language_model.layers.0.mlp.experts.0.down_proj.weight' "$tmp/error"
 echo 'Rejected mismatched block scale'
+
+# Missing calibration and a changed quantization type can agree across all
+# metadata. Exercise the native loader on standalone tiny shards as well.
+fixture="$tmp/fixture"
+mkdir "$fixture"
+fixture_case(){
+    local rule="model.language_model.layers.0.mlp.$1" encoding=$2 with_input=$3
+    local base="$rule.0.gate_proj" header
+    jq -nc --arg k "$rule" --arg algo "$encoding" \
+        '{quantization_config:{quantized_layers:{($k):{group_size:16,quant_algo:$algo}}}}' >"$fixture/config.json"
+    header=$(jq -nc --arg b "$base" --argjson input "$with_input" '{
+        ($b+".weight"):{dtype:"U8",shape:[1,8],data_offsets:[0,8]},
+        ($b+".weight_scale"):{dtype:"F8_E4M3",shape:[1,1],data_offsets:[8,9]},
+        ($b+".weight_scale_2"):{dtype:"F32",shape:[],data_offsets:[9,13]}
+    } + if $input then {($b+".input_scale"):{dtype:"F32",shape:[],data_offsets:[13,17]}} else {} end')
+    jq '{weight_map:map_values("test.safetensors")}' <<<"$header" >"$fixture/model.safetensors.index.json"
+    {
+        local length=${#header}
+        for ((i=0;i<8;++i)); do
+            printf '%b' "$(printf '\\%03o' "$(( (length >> (8*i)) & 255 ))")"
+        done
+        printf '%s' "$header"
+        head -c9 /dev/zero
+        printf '\000\000\200\077'
+        if [[ $with_input == true ]]; then printf '\000\000\200\077'; fi
+    } >"$fixture/test.safetensors"
+}
+fixture_case experts W4A16_NVFP4 true
+"$tmp/check" "$fixture" </dev/null
+for args in 'W4A16_NVFP4 false' 'NVFP4 true'; do
+    read -r algo required <<<"$args"
+    fixture_case experts "$algo" "$required"
+    if "$tmp/check" "$fixture" </dev/null 2>"$tmp/error"; then
+        echo "accepted invalid expert $args" >&2
+        exit 1
+    fi
+    grep -F 'inconsistent mixed layout: model.language_model.layers.0.mlp.experts.0.gate_proj' "$tmp/error"
+done

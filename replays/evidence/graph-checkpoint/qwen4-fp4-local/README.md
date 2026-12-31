@@ -172,6 +172,9 @@ seven rows and their scales from the original files. All 7,944 sampled
 bytes matched. Substituting another expert's identically shaped scale in
 a temporary layout failed validation. Payload hashes are checked by the
 shell harness. The C++ reader checks metadata and ranges at open time.
+Text experts require W4A16_NVFP4 and an FP32 scalar input scale even
+without an offline layout. Tiny independent shards test rejection of a
+missing input scale and an incorrect quantization type.
 
 ## Sparse lookup replay
 

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Full-vocabulary replay](job-order/) reversed MuxRT expert jobs without changing any of 274,145,280 FP32 scores. No development winner was tied. The 19 distinct losses remain.
+
 [Isolated scale reads](route-boundaries/guards.md) matched adjacent staging for all four GB206 W4A16 fused functions. The original activation reciprocal mismatch remains open.
 
 [Cache audit](cache-bindings/) matched all 30,720 routed projections to the original checkpoint after forced swaps. Flare input calibration remains unresolved.

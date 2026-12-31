@@ -1,0 +1,47 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -649,6 +649,10 @@
+ // Each routed slot belongs to exactly one expert. Link slots in insertion
+ // order so the worker can reuse one host allocation across layers without
+ // reserving the maximum prompt length separately for every expert.
++struct OrderStats {
++    size_t waves=0,jobs=0,moved=0,crossed=0;
++};
++inline OrderStats serial_order,batch_order;
+ struct RouteQueues {
+     static constexpr size_t end=SIZE_MAX;
+     struct Queue { size_t first=end,last=end; };
+@@ -1027,6 +1031,21 @@
+             auto flush=[&] {
+                 if (!pending) return;
+                 uploads.consume();
++                // Replay only. Reverse the issued work after acquiring cache
++                // entries. Keep original slots, probabilities and reduction.
++                auto& stats=single ? serial_order : batch_order;
++                ++stats.waves;
++                stats.jobs+=pending;
++                stats.moved+=pending-pending%2;
++                constexpr unsigned tile=tensor_jobs<Batch::limit>;
++                for(unsigned begin=0,end;begin<pending;begin=end) {
++                    end=begin+1;
++                    while(end<pending && wave.jobs[end].expert.gate.values==
++                          wave.jobs[begin].expert.gate.values) ++end;
++                    for(unsigned j=0;j<end-begin;++j)
++                        stats.crossed+=(j/tile!=(end-begin-1-j)/tile);
++                }
++                std::reverse(wave.jobs,wave.jobs+pending);
+                 if constexpr (Batch::limit==ExpertWave::limit) {
+                     if (a4) scratch.run<true>(wave,pending,x);
+                     else scratch.run<false>(wave,pending,x);
+--- a/stream.cu
++++ b/stream.cu
+@@ -158,6 +158,9 @@
+         std::cout<<Json{{"error",e.what()}}<<std::endl;
+     }
+     if (raw && !std::cout.flush()) throw std::runtime_error("cannot flush scores");
++    for(auto p:{&serial_order,&batch_order})
++        std::cerr<<"order "<<(p==&serial_order?"single":"batch")<<" "<<p->waves<<" "
++                 <<p->jobs<<" "<<p->moved<<" "<<p->crossed<<std::endl;
+ } catch(const std::exception& e) {
+     std::cerr<<e.what()<<'\n';
+     return 1;

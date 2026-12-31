@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+A [combined prefill trial](aligned-prefill/) reduced the fixed 512-token first step but lost 13 net development answers and increased median time across distinct questions. Production dispatch is unchanged.
+
 [Terminal queries](terminal-queries/) skip unused final-layer work while preserving all KV writes. The native 512-token probe improved in both run orders with identical full score digests.
 
 [Controlled repeats](request-order/) found identical MuxRT scores on all 246 repeats. Flare changed the winner in two of eight consecutive identical 297-token pairs. Accuracy and speed remain unverified.

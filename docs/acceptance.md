@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**预填充组合试验（2026-12-31）**　[同一计划两套原生执行路径](../replays/evidence/graph-checkpoint/qwen4-fp4-local/aligned-prefill/)中，主分支复现了 384 道开发题的全部答案。组合版在固定 512 Token 请求上首步耗时下降，但开发集答对数从 245 降至 232，中位耗时从 472.02 升至 489.06 毫秒，保留默认路径。
+
 **末层查询裁剪（2026-12-31）**　[两轮原生执行对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/terminal-queries/)中，末层保留全部 KV 写入，仅计算所需位置的查询。512 Token 首行分数耗时中位数分别由 614.3、620.6 毫秒降至 607.9、607.2 毫秒。四次运行各 62 行全词表分数摘要一致。末次对照期间有后台编译，仍需独立服务验收。
 
 **Qwen4 重复性（2026-12-31）**　[相同顺序的 256 条请求](../replays/evidence/graph-checkpoint/qwen4-fp4-local/request-order/)中，MuxRT 的 246 次重复请求全词表分数逐位一致。Flare 在 297 Token 的 8 对连续相同请求中有 2 对首选不同，均无并列。尚未通过精度和速度验收。

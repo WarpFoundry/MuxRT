@@ -1,0 +1,49 @@
+{
+  "all": {
+    "count": 384,
+    "median_control_ms": 472.0187395,
+    "median_trial_ms": 489.0643545,
+    "faster": 144,
+    "median_control_hits": 3767.5,
+    "median_trial_hits": 3771.5
+  },
+  "short": {
+    "count": 78,
+    "median_control_ms": 360.905844,
+    "median_trial_ms": 371.867066,
+    "faster": 19,
+    "median_control_hits": 3381,
+    "median_trial_hits": 3373
+  },
+  "long": {
+    "count": 306,
+    "median_control_ms": 500.094553,
+    "median_trial_ms": 507.73258899999996,
+    "faster": 125,
+    "median_control_hits": 3876.5,
+    "median_trial_hits": 3870.5
+  },
+  "timing_requests_with_different_tokens": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ]
+}

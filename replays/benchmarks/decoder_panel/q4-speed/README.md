@@ -96,6 +96,12 @@ CUDA_INJECTION64_PATH="$TRACE_DIR/kernel-trace.so" \
 target/debug/q4-speed device "$TRACE_DIR/arm.jsonl" "$TRACE_DIR/$WORKER_PID.tsv" 4096
 ```
 
+With CUDA_INJECTION64_PATH and MUXRT_TRACE_DIR set, the MuxRT host
+allows up to five seconds for normal worker exit after it closes
+the input pipe. This gives the tracer time to flush partially filled
+buffers at exit. Shutdown falls outside the request timing windows.
+Always run the device analyzer to reject incomplete captures.
+
 The trace and client use CLOCK_MONOTONIC. The analyzer processes all three
 measured requests, excludes warmup and sorts out-of-order activity buffers.
 For MuxRT, use 4096 for compact greedy output or 993280 for a full row

@@ -787,7 +787,10 @@ int main(int argc,char** argv) try {
             throw std::runtime_error("short readout accepted");
         } catch (const std::invalid_argument&) {}
         routes.borrow_readout(readout.data()+1,words);
-        for (unsigned n : {1u,63u,65u,limit-1,limit}) {
+        // Exercise each live group size in the large wave, both at
+        // the first group and after a complete group. The one-job
+        // reference above always takes the ungrouped projection path.
+        for (unsigned n : {1u,2u,3u,4u,5u,6u,7u,8u,9u,63u,65u,limit-1,limit}) {
             checked(cudaMemset(readout.data(),0xff,(words+2)*sizeof(float)));
             checked(cudaMemset(routes.values.data(),0xff,limit*8192));
             routes.run<false>(wave,n,batch_input.data());

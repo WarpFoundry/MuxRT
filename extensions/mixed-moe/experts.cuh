@@ -489,7 +489,7 @@ struct RouteGroups {
 
 // A partial group only reads live jobs. The same reduction tree produces
 // one result per job, including nonadjacent inputs and scattered outputs.
-template<unsigned jobs,bool down,bool a4,unsigned N>
+template<unsigned jobs,bool down,bool a4,unsigned iterations,unsigned N>
 __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,unsigned index,
                                            Projection p,const __nv_bfloat16* input,
                                            const float* x,float* target) {
@@ -498,6 +498,7 @@ __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,u
     if (row>=p.rows) return;
     unsigned lane=threadIdx.x%32;
     float4 sum[2*RouteGroups::width]={};
+    #pragma unroll (iterations)
     for (unsigned j=lane*4;j<p.cols;j+=128) {
         float4 weights[2];
         #pragma unroll
@@ -549,19 +550,27 @@ __device__ __forceinline__ void route_group(const Wave<N>& wave,unsigned start,u
     }
 }
 
-template<bool down,bool a4,unsigned N>
+template<bool down,bool a4,unsigned N,unsigned hidden=0,unsigned width=0>
 __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups groups,unsigned count,
                              const __nv_bfloat16* input,const float* rounded,float* target) {
     unsigned start=groups.start[blockIdx.y];
     const auto& e=wave.jobs[start].expert;
     auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
+    // Resolve row and scale offsets at compile time on the common
+    // prefill shape. Each FMA chain still advances by 128 columns.
+    static_assert((hidden==0)==(width==0));
+    if constexpr (hidden) {
+        p.cols=down ? width : hidden;
+        p.rows=down ? hidden : width;
+    }
+    constexpr unsigned steps=hidden ? (down ? 4 : 2) : 1;
     unsigned index=blockIdx.z*count+start;
     auto x=a4 ? rounded+index*p.cols : nullptr;
     switch (groups.start[blockIdx.y+1]-start) {
-    case 1: route_group<1,down,a4>(wave,start,index,p,input,x,target); break;
-    case 2: route_group<2,down,a4>(wave,start,index,p,input,x,target); break;
-    case 3: route_group<3,down,a4>(wave,start,index,p,input,x,target); break;
-    default: route_group<4,down,a4>(wave,start,index,p,input,x,target); break;
+    case 1: route_group<1,down,a4,steps>(wave,start,index,p,input,x,target); break;
+    case 2: route_group<2,down,a4,steps>(wave,start,index,p,input,x,target); break;
+    case 3: route_group<3,down,a4,steps>(wave,start,index,p,input,x,target); break;
+    default: route_group<4,down,a4,steps>(wave,start,index,p,input,x,target); break;
     }
 }
 
@@ -619,6 +628,20 @@ struct RoutedRows {
         return !a4 && rows>1 && size_t(rows)*k>=size_t(experts)*RouteGroups::width && fits_prefill();
     }
 
+    template<bool down,bool a4,unsigned N>
+    void project_groups(const Wave<N>& wave,const RouteGroups& groups,unsigned count,
+                        const __nv_bfloat16* input,float* output) {
+        dim3 grid(quad_grid((down ? hidden : width)/2),groups.count,down ? 1 : 2);
+        if constexpr (!a4) {
+            constexpr unsigned h=2048,w=512;
+            if (hidden==h && width==w) {
+                grouped_wave<down,false,N,h,w><<<grid,128>>>(wave,groups,count,input,nullptr,output);
+                return;
+            }
+        }
+        grouped_wave<down,a4><<<grid,128>>>(wave,groups,count,input,rounded.data(),output);
+    }
+
     template<bool a4,unsigned N>
     void run(const Wave<N>& wave,unsigned count,const __nv_bfloat16* x) {
         constexpr bool wide=N==PrefillWave::limit;
@@ -649,7 +672,7 @@ struct RoutedRows {
         else
 #endif
         if (grouped)
-            grouped_wave<false,a4><<<dim3(quad_grid(width/2),groups.count,2),128>>>(wave,groups,count,x,rounded.data(),projections);
+            project_groups<false,a4>(wave,groups,count,x,projections);
         else project_wave<false,a4><<<dim3(quad_grid(width),count,2),128>>>(wave,x,rounded.data(),projections);
 #ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
         if (tensor) repair_gate<<<dim3(width/128,count),128>>>(wave,x,projections,intermediate,width,count);
@@ -659,7 +682,7 @@ struct RoutedRows {
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
         if (grouped)
-            grouped_wave<true,a4><<<dim3(quad_grid(hidden/2),groups.count),128>>>(wave,groups,count,intermediate,rounded.data(),values.data());
+            project_groups<true,a4>(wave,groups,count,intermediate,values.data());
         else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,intermediate,rounded.data(),values.data());
         checked(cudaGetLastError());
     }

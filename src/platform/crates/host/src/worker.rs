@@ -306,7 +306,12 @@ impl Drop for Peer {
         if self.child.stdin.take().is_none() {
             return;
         }
-        let until = Instant::now() + Duration::from_millis(500);
+        // CUPTI flushes partially filled buffers during exit, after the
+        // worker releases its model. Only extend normal traced shutdown.
+        // Explicit terminate() calls still kill immediately.
+        let tracing = std::env::var_os("CUDA_INJECTION64_PATH").is_some()
+            && std::env::var_os("MUXRT_TRACE_DIR").is_some();
+        let until = Instant::now() + Duration::from_millis(if tracing { 5000 } else { 500 });
         while self.child.try_wait().ok().flatten().is_none() && Instant::now() < until {
             thread::sleep(Duration::from_millis(5));
         }

@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**路由系数随归并内核提交（2026-12-31）**　[四轮服务对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-coefficients/)覆盖 180 次请求，全部 2,880 个生成位置的 ID 和对数概率一致。两组对照的三档设备预填充及首 Token 延迟均下降。512 Token 的首 Token 延迟中位数从 637.90 降至 630.37 毫秒，后续解码从 68.02 降至 67.66 Token/s。保留单行紧凑参数和超限回退。此项仅对照 MuxRT 原版，Flare 验收仍未通过。
+
 **全词表回归检查（2026-12-31）**　[90 条请求的可复用检查](../replays/evidence/graph-checkpoint/qwen4-fp4-local/warp-projections/)逐流核对 1,080 行分数。两种投影调度均与原版完全一致，但轮换 512 Token 的首步中位耗时从 633.25 毫秒升至 667.10 和 669.56 毫秒，保留默认实现。
 
 **W4A16 缩放读取（2026-12-31）**　[部署内核读取范围核对](../replays/evidence/graph-checkpoint/qwen4-fp4-local/fused-scales/)覆盖 715 次图调用和 4 个融合内核，8 处直接权重读取均受 128 元素范围限制，不跨入相邻激活向量。原始校验仍有 30,720 个激活倒数不匹配，未证明间接访问及算术等价性。

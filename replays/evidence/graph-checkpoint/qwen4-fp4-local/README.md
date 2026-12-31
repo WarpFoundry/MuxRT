@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Route coefficients in launch arguments](route-coefficients/) removed a blocking prefill copy. Both service pairs reduced TTFT at all three lengths. Pooled 512-token decode fell by 0.54%.
+
 [Full-logit candidate screening](warp-projections/) rejected two schedules that matched every output but increased first-step times at all three lengths.
 
 [W4A16 scale reads](fused-scales/) bound the two direct weight loads to their 512-byte vectors in all four deployed fused kernels. The raw activation reciprocal check still fails.

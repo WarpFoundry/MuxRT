@@ -1,0 +1,49 @@
+page failure 0 calls 1 pinned bytes 0 of 35389440
+page failure 1 calls 2 pinned bytes 31850496 of 35389440
+page failure -1 calls 2 pinned bytes 35389440 of 35389440
+0 rel_L2=2.05282e-05 max_abs=1.76169e-09
+19 rel_L2=7.55456e-08 max_abs=3.63798e-12
+39 rel_L2=9.67414e-08 max_abs=1.16415e-10
+0 rel_L2=2.05282e-05 max_abs=1.76169e-09
+{
+  "cases": [
+    {
+      "embedding_id": 248045,
+      "layer": 0,
+      "maximum_absolute": 1.761691237334162e-09,
+      "relative_l2": 2.0528241468136726e-05,
+      "selected": [253,8,96,250,243,58,173,116]
+    },
+    {
+      "embedding_id": 17,
+      "layer": 19,
+      "maximum_absolute": 3.637978807091713e-12,
+      "relative_l2": 7.554560025189154e-08,
+      "selected": [223,10,180,29,240,47,214,28]
+    },
+    {
+      "embedding_id": 30070,
+      "layer": 39,
+      "maximum_absolute": 1.1641532182693481e-10,
+      "relative_l2": 9.674139244369761e-08,
+      "selected": [204,68,188,135,154,239,250,146]
+    },
+    {
+      "embedding_id": 248045,
+      "layer": 0,
+      "maximum_absolute": 1.761691237334162e-09,
+      "relative_l2": 2.0528241468136726e-05,
+      "selected": [253,8,96,250,243,58,173,116]
+    }
+  ],
+  "device_cache_bytes": 14155776,
+  "fixed_hits": 2,
+  "grouped_cache_bytes": 3538944,
+  "grouped_loads": 22,
+  "hits": 32,
+  "host_bytes": 37158912,
+  "host_restores": 42,
+  "loads": 32,
+  "prefill_rows": 8,
+  "serial_loads": 64
+}

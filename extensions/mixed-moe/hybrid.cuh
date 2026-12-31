@@ -118,8 +118,13 @@ struct Delta {
             {{a,rates},{b,biases},{qkv,w.first},{z,w.second}});
         cast_bf<<<32*rows,256>>>(w.first,w.temp);
         causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp,w.gated,pos,8192,rows);
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+        recurrent_span(state.matrix.data(),w.gated,rates,biases,rate,bias,norm,
+                       w.second,w.recurrent,rows,w.scratch);
+#else
         delta_span<<<32,128>>>(state.matrix.data(),w.gated,rates,biases,rate,bias,norm,
                               w.second,w.recurrent,rows);
+#endif
         tile_project<Encoding::MXFP8>(out,w.recurrent,w.result,w.scratch,rows);
     }
 };
@@ -135,6 +140,11 @@ struct Full {
         auto* values=reinterpret_cast<T*>(state.values.data());
         rotate_heads<<<dim3(2,rows),256>>>(w.second,k_norm,keys+pos*512,256,pos,1.e7f);
         cast_bf<<<2*rows,256>>>(w.third,values+pos*512);
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+        if (queries>=32)
+            span_attention<<<dim3(16,queries),64>>>(w.temp,w.first,keys,values,pos+rows-queries+1,w.context);
+        else
+#endif
         if (queries)
             attention<<<dim3(16,queries),256>>>(w.temp,w.first,keys,values,pos+rows-queries+1,w.context);
     }

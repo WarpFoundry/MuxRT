@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Compare a current checkout to the frozen prototype without replaying patches.
 set -euo pipefail
-[[ $# == 3 ]] || { echo 'expected MODEL LAYOUT DEVELOPMENT.json' >&2; exit 2; }
+full=false
+if [[ ${1:-} == --full-scores ]]; then full=true; shift; fi
+[[ $# == 3 ]] || { echo "expected [--full-scores] MODEL LAYOUT DEVELOPMENT.json" >&2; exit 2; }
 q=$(realpath -e "$1")
 layout=$(realpath -e "$2")
 panel=$(realpath -e "$3")
@@ -40,4 +42,10 @@ compare(){
 }
 compare input candidate
 compare speed speed1
+if $full; then
+    # Hash all 384 FP32 vocabulary rows in order without storing the scores.
+    scope "$g/stream" "$q" "$layout" --execution "$g/plugin.json" "$gpu" --raw-logits <"$g/input" |
+        sha256sum |cmp - "$e/sequence-schedule/development.sha256"
+    echo "Full development vocabulary matched"
+fi
 verify

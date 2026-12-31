@@ -132,6 +132,10 @@ __global__ void delta_span(float* state,const B* qkv,const float* a,const float*
     for (int j=0;j<128;++j) col[128*j]=column[j];
 }
 
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+#include "matrix/recurrent.cuh"
+#endif
+
 template<class T> __global__ void rotate_heads(const float* raw,const B* scale,T* result,int stride,int pos,float theta) {
     int i=threadIdx.x;
     int head=blockIdx.y*gridDim.x+blockIdx.x;
@@ -197,6 +201,10 @@ template<class T> __global__ void attention(const B* query,const float* raw,cons
     float gate=round_bf(sigmoid(round_bf(raw[head*512+256+i])));
     out[head*256+i]=__float2bfloat16(round_bf(acc/den)*gate);
 }
+
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+#include "matrix/causal.cuh"
+#endif
 
 __global__ void unpack_lookup(const uint8_t* bytes,const uint8_t* scales,float global,B* out) {
     int i=threadIdx.x+blockIdx.x*blockDim.x;

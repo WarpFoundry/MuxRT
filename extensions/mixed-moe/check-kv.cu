@@ -1,6 +1,12 @@
 // Compare packed cache writes with a scalar E4M3 reference. Then compare
 // attention reads against the same code points expanded to BF16.
 #include "hybrid.cuh"
+#ifndef MUXRT_EXPERIMENTAL_MATRIX
+namespace mixed_moe {
+#include "matrix/recurrent.cuh"
+#include "matrix/causal.cuh"
+}
+#endif
 #include <cstring>
 #include <type_traits>
 #include <iostream>
@@ -49,11 +55,12 @@ template<class T> __global__ void reference_attention(const B* query,const float
     out[head*256+i]=__float2bfloat16(round_bf(acc/den)*gate);
 }
 template<class T> static void check_tiles(const float* raw,const B* scale,const T* k,const T* v) {
-    Buffer<B> q(8*4096),actual(8*4096),expected(8*4096);
-    for (unsigned rows=1;rows<=8;++rows) {
+    Buffer<B> q(65*4096),actual(65*4096),expected(65*4096);
+    for (unsigned rows:{1u,2u,3u,4u,5u,6u,7u,8u,32u,33u,64u,65u}) {
         const int pos=65-rows;
         rotate_heads<<<dim3(16,rows),256>>>(raw,scale,q.data(),512,pos,1.e7f);
-        attention<<<dim3(16,rows),256>>>(q.data(),raw,k,v,pos+1,actual.data());
+        if (rows>=32) span_attention<<<dim3(16,rows),64>>>(q.data(),raw,k,v,pos+1,actual.data());
+        else attention<<<dim3(16,rows),256>>>(q.data(),raw,k,v,pos+1,actual.data());
         for (unsigned i=0;i<rows;++i) {
             rotate_heads<<<16,256>>>(raw+i*8192,scale,q.data(),512,pos+i,1.e7f);
             reference_attention<<<16,256>>>(q.data(),raw+i*8192,k,v,pos+i+1,expected.data()+i*4096);
@@ -124,7 +131,8 @@ __global__ void serial_delta(float* state,const B* qkv,const float* a,const floa
 // Compare every output and the entire FP32 recurrence across changing grants.
 static void check_delta() {
     constexpr unsigned matrix=32*128*128;
-    Buffer<float> tiled(matrix),serial(matrix),rates(32*grid_rows),biases(32*grid_rows),z(4096*grid_rows);
+    Buffer<float> original(matrix),tiled(matrix),serial(matrix),rates(32*grid_rows),biases(32*grid_rows),z(4096*grid_rows);
+    Buffer<float> normalized(4096*grid_rows);
     Buffer<B> qkv(8192*grid_rows),params(192),actual(4096*grid_rows),expected(4096*grid_rows);
     unsigned seed=17;
     auto fill=[&](auto& d,size_t n) {
@@ -138,6 +146,7 @@ static void check_delta() {
     };
     fill(tiled,matrix);
     checked(cudaMemcpy(serial.data(),tiled.data(),matrix*sizeof(float),cudaMemcpyDeviceToDevice));
+    checked(cudaMemcpy(original.data(),tiled.data(),matrix*sizeof(float),cudaMemcpyDeviceToDevice));
     fill(params,192);
     for (unsigned rows:{grid_rows,256u,128u,64u,32u,16u,8u,7u,6u,5u,4u,3u,2u,1u}) {
         fill(qkv,8192*rows);
@@ -145,11 +154,16 @@ static void check_delta() {
         fill(rates,32*rows);
         fill(biases,32*rows);
         auto p=params.data();
-        delta_span<<<32,128>>>(tiled.data(),qkv.data(),rates.data(),biases.data(),
-                                      p,p+32,p+64,z.data(),actual.data(),rows);
         for (unsigned i=0;i<rows;++i)
             serial_delta<<<32,128>>>(serial.data(),qkv.data()+8192*i,rates.data()+32*i,
                 biases.data()+32*i,p,p+32,p+64,z.data()+4096*i,expected.data()+4096*i,1);
+        delta_span<<<32,128>>>(original.data(),qkv.data(),rates.data(),biases.data(),
+                                 p,p+32,p+64,z.data(),actual.data(),rows);
+        if (std::memcmp(readback(actual,4096*rows).data(),readback(expected,4096*rows).data(),4096*rows*sizeof(B)) ||
+            std::memcmp(readback(original,matrix).data(),readback(serial,matrix).data(),matrix*sizeof(float)))
+            throw std::runtime_error("original delta span differs from serial recurrence");
+        recurrent_span(tiled.data(),qkv.data(),rates.data(),biases.data(),p,p+32,p+64,z.data(),
+                       actual.data(),rows,normalized.data());
         size_t n=4096*rows;
         if (std::memcmp(readback(actual,n).data(),readback(expected,n).data(),n*sizeof(B)) ||
             std::memcmp(readback(tiled,matrix).data(),readback(serial,matrix).data(),matrix*sizeof(float)))
@@ -197,7 +211,7 @@ static void check_workspace() {
         stage({mixed,gains,scratch,first,z,rates});
         stage({first,temp,z,rates,gains});
         stage({gated,temp,z,rates,gains});
-        stage({gated,z,rates,gains,recurrent});
+        stage({gated,z,rates,gains,recurrent,{w.scratch,4096}});
         // Full attention and the two output projections
         stage({mixed,gains,scratch,first,{w.second,512},{w.third,512}});
         stage({first,temp,{w.second,512},{w.third,512},gains});
@@ -213,7 +227,7 @@ int main() try {
     check_conv<1>();
     check_conv<3>();
     constexpr size_t n=65536;
-    Buffer<float> raw(n);
+    Buffer<float> raw(65*8192);
     Buffer<F8> keys(n),values(n);
     std::vector<float> input(n);
     for (unsigned i=0;i<n;++i) {
@@ -233,7 +247,8 @@ int main() try {
     std::vector<B> query(4096);
     for (int i=0;i<4096;++i) query[i]=B(std::cos(float(i)));
     upload(q,query);
-    for (int i=0;i<int(n);++i) input[i]=std::sin(float(i)*0.03125f)*3.f;
+    input.resize(65*8192);
+    for (int i=0;i<int(input.size());++i) input[i]=std::sin(float(i)*0.03125f)*3.f;
     upload(raw,input);
     cast_bf<<<n/256,256>>>(raw.data(),values.data());
     for (int pos=0;pos<length;++pos) {
@@ -258,7 +273,7 @@ int main() try {
     }
     check_tiles(raw.data(),scale.data(),keys.data(),values.data());
     check_tiles(raw.data(),scale.data(),expanded_k.data(),expanded_v.data());
-    // At the context limit, compare all eight tail sizes with the
+    // At the context limit, compare all 32 tail sizes with the
     // original serial path. Give every position a distinct key/value.
     constexpr int limit=2048;
     Buffer<F8> long_keys(limit*512),long_values(limit*512);
@@ -271,9 +286,12 @@ int main() try {
         }
         upload(*target,data);
     }
-    for (int length=limit-7;length<=limit;++length) {
+    for (int length=limit-31;length<=limit;++length) {
         attention<<<16,256>>>(q.data(),raw.data(),long_keys.data(),long_values.data(),length,actual.data());
         reference_attention<<<16,256>>>(q.data(),raw.data(),long_keys.data(),long_values.data(),length,expected.data());
+        if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
+            throw std::runtime_error("original long attention mismatch");
+        span_attention<<<16,64>>>(q.data(),raw.data(),long_keys.data(),long_values.data(),length,actual.data());
         if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
             throw std::runtime_error("long attention mismatch at "+std::to_string(length));
     }

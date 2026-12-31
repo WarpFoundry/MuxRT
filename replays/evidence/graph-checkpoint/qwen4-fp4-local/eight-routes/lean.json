@@ -1,0 +1,57 @@
+{
+  "development": {
+    "requests": 24,
+    "prefill": 36942,
+    "decode": 0,
+    "first_ms": 478.8523975,
+    "decode_tps": null
+  },
+  "repeated": [
+    {
+      "requests": 5,
+      "prefill": 0,
+      "decode": 0,
+      "first_ms": 29.798536,
+      "decode_tps": 76.01661003471452
+    },
+    {
+      "requests": 5,
+      "prefill": 155,
+      "decode": 95,
+      "first_ms": 151.853596,
+      "decode_tps": 73.26740107369567
+    },
+    {
+      "requests": 5,
+      "prefill": 2365,
+      "decode": 280,
+      "first_ms": 593.906537,
+      "decode_tps": 67.64559279763122
+    }
+  ],
+  "changing": [
+    {
+      "requests": 5,
+      "prefill": 892,
+      "decode": 331,
+      "first_ms": 59.344942,
+      "decode_tps": 72.11879916314498
+    },
+    {
+      "requests": 5,
+      "prefill": 2352,
+      "decode": 719,
+      "first_ms": 202.561533,
+      "decode_tps": 69.96787411066634
+    },
+    {
+      "requests": 5,
+      "prefill": 3864,
+      "decode": 306,
+      "first_ms": 609.121378,
+      "decode_tps": 67.34178179683309
+    }
+  ],
+  "all_prefill": 56529,
+  "all_decode": 3979
+}

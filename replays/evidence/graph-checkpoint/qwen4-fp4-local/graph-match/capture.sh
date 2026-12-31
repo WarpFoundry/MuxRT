@@ -2,8 +2,13 @@
 # Diagnostic only. Always use a private build of the pinned Flare sources.
 set -euo pipefail
 early=false
-if [[ ${1:-} == --first-path ]];then early=true;shift;fi
-[[ $# == 8 ]] || { echo 'expected [--first-path] MODEL LAYOUT CORE FLARE_SOURCE FLARE PUBLISHER TRUST NEW_OUTPUT_DIR' >&2; exit 2; }
+trial=
+usage(){ echo "expected [--first-path | --trial PATCH.gz] MODEL LAYOUT CORE FLARE_SOURCE FLARE PUBLISHER TRUST NEW_OUTPUT_DIR" >&2;exit 2; }
+case ${1:-} in
+    --trial) [[ $# == 10 ]] || usage;trial=$(realpath -e "$2");early=true;shift 2;;
+    --first-path) early=true;shift;;
+esac
+[[ $# == 8 ]] || usage
 q=$(realpath -e "$1")
 layout=$(realpath -e "$2")
 CORE=$(realpath -e "$3")
@@ -109,6 +114,20 @@ if $early;then
     "$g/compare" "$g/values1" "$g/mux" >"$out/report.json"
     (cd "$g";sha256sum --strict -c "$OLDPWD/$observer/files.sha256")
     cmp "$out/report.json" "$observer/report.json"
+    g++ -std=c++17 -ffp-contract=off -O2 "$observer/initial.cpp" -o "$g/initial"
+    "$g/initial" <"$g/values1" |cmp - "$observer/initial.txt"
+    if [[ -n $trial ]];then
+        cp -r "$mm" "$g/candidate"
+        gzip -dc "$trial" |patch -s -d "$g/candidate" -p1 --fuzz=0
+        gzip -dc "$patch_file" |patch -s -d "$g/candidate" -p1 --fuzz=0
+        compile "$g/candidate" trace.bin
+        scope env MUXRT_VALUES="$g/candidate.raw" "$g/trace.bin" "$q" "$layout" --execution "$g/plugin.json" "$gpu" <"$g/request" >"$g/candidate.out" 2>"$g/candidate.log"
+        jq -es 'length==7 and all(.[];.error==null)' "$g/candidate.out"
+        jq -c '[.token_ids[0],.logits[0]]' "$g/candidate.out" >"$out/candidate.jsonl"
+        "$g/compare" "$g/values1" "$g/candidate.raw" >"$out/candidate.json"
+        (cd "$g";sha256sum candidate.raw) >"$out/candidate.sha256"
+        verify
+    fi
     exit 0
 fi
 g++ -std=c++17 -O2 "$z/pack.cpp" -o "$g/pack"

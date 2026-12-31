@@ -24,3 +24,9 @@ bash ../graph-match/capture.sh --first-path MODEL LAYOUT CORE FLARE_SOURCE FLARE
 ```
 
 The diagnostic uses a temporary native source copy and a private Flare build. It checks both observed and stock Flare twice against the archived top five, verifies native winners and logits, and compares [trace digests](files.sha256) and the [report](report.json). Each trace stores the eight arrays in table order for each prompt, 128 consecutive rows per array. The temporary build and raw arrays are removed on exit.
+
+## Zero-state check
+
+For position zero, the previous state vanishes. The [first-row check](initial.cpp) reads the observed convolved Q, K, V and the B projection and predicts the recurrent output. It rounds each normalized Q and K element, sigmoid(B), and the gain-weighted V to BF16. Keeping the scaled dot product in FP32 until the final multiplication gives 7,489 unequal values. Rounding it to BF16 first reproduces all 28,672 values across seven prompts and 32 heads. This arithmetic was selected after inspecting these traces. It does not determine the implementation uniquely or cover state decay and cross-token dependencies.
+
+Use `--trial PATCH.gz` in place of `--first-path` to test a trusted local change against the same reference. The script applies the patch with `-p1` inside a private copy of extensions/mixed-moe, then adds the native observer and builds the candidate. It verifies the unchanged control first. The candidate report, raw digest and seven winners are saved separately.

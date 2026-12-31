@@ -1,0 +1,3 @@
+words 28672
+fp32_scaled_dot 7489
+bf16_scaled_dot 0

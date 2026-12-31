@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[First linear attention](first-path/) showed different recurrent outputs on all 420 rows with equal observed input prefixes. Convolution matched on all 860 equal input windows.
+
 [Cross-engine residuals](graph-match/) differed after the first linear attention on all seven 128-token prompts. The two Flare captures matched byte for byte. Six first-token winners agreed with MuxRT.
 
 [Matched histories](graph-drift/) tracked 81 residual boundaries across 48 positions. The MLP-only trial diverged at the first expert merge and changed five winners under the same input IDs.

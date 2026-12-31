@@ -1,0 +1,8 @@
+residual 0 34 474 1
+residual 1 35 94 1
+residual 2 39 319 1
+residual 3 41 423 1
+residual 4 44 396 1
+residual 5 48 433 1
+residual 6 50 436 1
+residual 7 51 86 1

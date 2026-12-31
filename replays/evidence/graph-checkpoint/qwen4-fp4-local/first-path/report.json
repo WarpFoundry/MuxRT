@@ -1,0 +1,215 @@
+{
+  "convolved_on_equal_windows": {
+    "changed": 0,
+    "changed_rows": 0,
+    "relative_l2": 0.0,
+    "rmse": 0.0,
+    "rows": 860,
+    "words": 7045120
+  },
+  "equal_prefix_rows": [128,77,9,10,67,126,3],
+  "input_projection": {
+    "a": {
+      "changed": 40,
+      "changed_rows": 7,
+      "relative_l2": 0.00014336993204244457,
+      "rmse": 0.00033477440108468367,
+      "rows": 896,
+      "words": 28672
+    },
+    "b": {
+      "changed": 4,
+      "changed_rows": 3,
+      "relative_l2": 5.374658961968348e-05,
+      "rmse": 0.00018455296533653672,
+      "rows": 896,
+      "words": 28672
+    },
+    "qkv": {
+      "changed": 12572,
+      "changed_rows": 10,
+      "relative_l2": 9.95929959918297e-05,
+      "rmse": 0.00025417231183280187,
+      "rows": 896,
+      "words": 7340032
+    },
+    "z": {
+      "changed": 2719,
+      "changed_rows": 10,
+      "relative_l2": 9.930461313571335e-05,
+      "rmse": 0.0003385032375656416,
+      "rows": 896,
+      "words": 3670016
+    }
+  },
+  "projected_on_equal_prefix": {
+    "changed": 711430,
+    "changed_rows": 420,
+    "relative_l2": 0.011585063159623864,
+    "rmse": 0.004587777204454688,
+    "rows": 420,
+    "words": 860160
+  },
+  "recurrent_on_equal_prefix": {
+    "changed": 826734,
+    "changed_rows": 420,
+    "relative_l2": 0.0028113294536501977,
+    "rmse": 1.0159639220299822e-05,
+    "rows": 420,
+    "words": 1720320
+  },
+  "stages": [
+    {
+      "all": {
+        "changed": 0,
+        "changed_rows": 0,
+        "relative_l2": 0.0,
+        "rmse": 0.0,
+        "rows": 896,
+        "words": 7340032
+      },
+      "last": {
+        "changed": 0,
+        "changed_rows": 0,
+        "relative_l2": 0.0,
+        "rmse": 0.0,
+        "rows": 7,
+        "words": 57344
+      },
+      "name": "embedding"
+    },
+    {
+      "all": {
+        "changed": 0,
+        "changed_rows": 0,
+        "relative_l2": 0.0,
+        "rmse": 0.0,
+        "rows": 896,
+        "words": 7340032
+      },
+      "last": {
+        "changed": 0,
+        "changed_rows": 0,
+        "relative_l2": 0.0,
+        "rmse": 0.0,
+        "rows": 7,
+        "words": 57344
+      },
+      "name": "normalized"
+    },
+    {
+      "all": {
+        "changed": 238,
+        "changed_rows": 39,
+        "relative_l2": 7.167540553365667e-05,
+        "rmse": 6.584474795121035e-05,
+        "rows": 896,
+        "words": 1835008
+      },
+      "last": {
+        "changed": 1,
+        "changed_rows": 1,
+        "relative_l2": 1.7802700475851476e-05,
+        "rmse": 1.6312331659693872e-05,
+        "rows": 7,
+        "words": 14336
+      },
+      "name": "mixed"
+    },
+    {
+      "all": {
+        "changed": 15335,
+        "changed_rows": 10,
+        "relative_l2": 9.941841250053915e-05,
+        "rmse": 0.00028499365806364604,
+        "rows": 896,
+        "words": 11067392
+      },
+      "last": {
+        "changed": 0,
+        "changed_rows": 0,
+        "relative_l2": 0.0,
+        "rmse": 0.0,
+        "rows": 7,
+        "words": 86464
+      },
+      "name": "qkvzba"
+    },
+    {
+      "all": {
+        "changed": 14168,
+        "changed_rows": 36,
+        "relative_l2": 5.460470830664876e-05,
+        "rmse": 1.2086570424332707e-05,
+        "rows": 896,
+        "words": 7340032
+      },
+      "last": {
+        "changed": 832,
+        "changed_rows": 3,
+        "relative_l2": 0.00018261405592147068,
+        "rmse": 2.8304881485192577e-05,
+        "rows": 7,
+        "words": 57344
+      },
+      "name": "convolved"
+    },
+    {
+      "all": {
+        "changed": 1764734,
+        "changed_rows": 896,
+        "relative_l2": 0.0027797910934446337,
+        "rmse": 1.049693776200795e-05,
+        "rows": 896,
+        "words": 3670016
+      },
+      "last": {
+        "changed": 13957,
+        "changed_rows": 7,
+        "relative_l2": 0.0025362235878330108,
+        "rmse": 1.177171932370029e-05,
+        "rows": 7,
+        "words": 28672
+      },
+      "name": "recurrent"
+    },
+    {
+      "all": {
+        "changed": 1516153,
+        "changed_rows": 896,
+        "relative_l2": 0.01157561927226354,
+        "rmse": 0.004597058005802239,
+        "rows": 896,
+        "words": 1835008
+      },
+      "last": {
+        "changed": 11901,
+        "changed_rows": 7,
+        "relative_l2": 0.011247630044740938,
+        "rmse": 0.00432275535184705,
+        "rows": 7,
+        "words": 14336
+      },
+      "name": "projected"
+    },
+    {
+      "all": {
+        "changed": 1666121,
+        "changed_rows": 896,
+        "relative_l2": 0.012242045023014674,
+        "rmse": 0.0006292327713851583,
+        "rows": 896,
+        "words": 7340032
+      },
+      "last": {
+        "changed": 12230,
+        "changed_rows": 7,
+        "relative_l2": 0.013148447364109993,
+        "rmse": 0.0009505310283754071,
+        "rows": 7,
+        "words": 57344
+      },
+      "name": "residual"
+    }
+  ]
+}

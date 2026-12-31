@@ -1,0 +1,19 @@
+                    if graph.name=="prefill128-no-mtp" && taps.len()<8 {
+                        if let Node::Kernel { function,arguments,.. }=&node {
+                            let layout=[
+                                (474,1,8192), (94,2,8192), (319,3,2048),
+                                (423,15,12352), (396,7,8192), (433,13,4096), (436,15,2048), (86,4,8192),
+                            ];
+                            let (expected,arg,width)=layout[taps.len()];
+                            if *function==expected {
+                                let blob=&arguments[arg];
+                                assert!(blob.relocations.is_empty());
+                                assert!(matches!(blob.data.len(),8|16));
+                                let ptr=u64::from_le_bytes(blob.data[..8].try_into().unwrap());
+                                let length=128usize*width*2;
+                                assert!(self.allocations.values().any(|s| matches!(s.memory,Memory::Device)
+                                    && ptr>=s.address && ptr+length as u64<=s.address+s.nbytes as u64));
+                                taps.push((node_index,ptr,*function,length));
+                            }
+                        }
+                    }

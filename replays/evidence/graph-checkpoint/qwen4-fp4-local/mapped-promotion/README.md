@@ -6,6 +6,8 @@ Only the opt-in uniform worker changes. In the preloaded first-route policy, a h
 
 The [native replay](native.jsonl.gz) used the same installed descriptor and the same 471 requests as the [previous schedule](../matrix-fanout/). Every non-timing field matched, including 720 speed outputs and 384 development predictions. All 39,482,880 FP32 scores passed recomputation across 42 histories. Development remained at 247/384 with eight misses common to both Flare runs. The holdout stayed sealed for this candidate. The original input manifest passed again after replay.
 
+The [development comparison](retention.json) counts each question once. MuxRT scored 247/384 and Flare scored 247 and 240. MuxRT missed 15 and 12 correct answers respectively. Eight overlap, leaving 19 distinct losses among 257 questions answered correctly by at least one Flare pass. Nine MuxRT-only correct answers offset some losses in the total score. Both individual comparisons fail the per-question requirement.
+
 Use `bash extensions/mixed-moe/check-experts.sh --uniform-promotions "$MODEL" "$LAYOUT"` from the repository root. The test checks promotion of a previously displaced expert, then reads the packed bytes and projection metadata in both directions through two replaceable slots. It covers zero, two and four pinned slots out of four. Reproduce the direct run with the [uniform instructions](../matrix-history/#reproduction). The timing requests came first, followed by the history checks and development set. The native and installed hashes are separate.
 
 ## Installed comparison with the full host pool

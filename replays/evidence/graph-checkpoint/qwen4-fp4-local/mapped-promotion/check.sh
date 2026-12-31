@@ -10,6 +10,9 @@ gzip -dc native.jsonl.gz |sed -n '46,87p' |
     jq -e 'length==42 and (map(.[2]*.[3])|add)==39482880'
 gzip -dc "$base/final.jsonl.gz" native.jsonl.gz |sed -n '1,90p' |
     jq -es --slurpfile prompts <(gzip -dc ../input-cache/inputs1.jsonl.gz) -f ../matrix-prefill/speed.jq
+gzip -dc native.jsonl.gz |tail -n +88 |jq -es -f ../joint-prefill/picks.jq |
+    jq -e --slurpfile a ../gb206-replay/first-questions.json --slurpfile b ../gb206-replay/second-questions.json \
+        --slurpfile labels ../routed-batches/questions-tokens.json -f retention.jq |cmp - retention.json
 if [[ $# -gt 0 ]];then
     bash ../fanout-pairs/check.sh "$1" ../mapped-promotion/trial
     gzip -dc trial/pairs/jsonl.gz |jq -es --slurpfile base <(gzip -dc ../fanout-pairs/full/pairs/jsonl.gz) \

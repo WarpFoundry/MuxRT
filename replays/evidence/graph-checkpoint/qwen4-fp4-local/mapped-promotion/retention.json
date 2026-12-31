@@ -1,0 +1,14 @@
+{
+  "questions": 384,
+  "mux_correct": 247,
+  "flare_correct": [
+    247,
+    240
+  ],
+  "flare_union": 257,
+  "mux_only": 9,
+  "lost_first": 15,
+  "lost_second": 12,
+  "lost_both": 8,
+  "lost_union": 19
+}

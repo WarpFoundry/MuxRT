@@ -1,0 +1,2 @@
+30720 global weight scales matched, 30720 input reciprocal mismatches, 30720 unit inputs
+input scale coverage incomplete

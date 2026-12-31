@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Routed activation rounding](routed-activation/) reached 249/384 on development and 343.96 ms service TTFT at 512 tokens. Six questions answered correctly by both Flare passes remain wrong. The matrix path remains experimental.
+
 [Joint prefill scheduling](joint-tiles/) reduced the experimental 512-token first step from 391.60 to 340.89 ms. All 384 development predictions and winning scores matched the previous matrix path, which still misses the quality gate.
 
 [Long prefill profile](prefill-budget/) measured 205.62 ms of MXFP8 and 195.23 ms of routed work at 512 tokens. Both exact-output variants took longer. Improving only one group would leave the other kernels above the historical reference time.

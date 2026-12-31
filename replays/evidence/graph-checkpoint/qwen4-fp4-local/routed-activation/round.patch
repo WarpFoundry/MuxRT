@@ -1,0 +1,16 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -386 +386 @@
+-__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width,bool rounded) {
++__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width,bool rounded,bool routed=false) {
+@@ -388,0 +389,7 @@
++    if (routed && !rounded) {
++        float g=float(__float2bfloat16(gate[i]));
++        float u=float(__float2bfloat16(up[i]));
++        float a=g*(1.f/(1.f+expf(-g)));
++        mid[i]=__float2bfloat16(float(__float2bfloat16(a))*u);
++        return;
++    }
+@@ -733 +740 @@
+-        swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4);
++        swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4,true);

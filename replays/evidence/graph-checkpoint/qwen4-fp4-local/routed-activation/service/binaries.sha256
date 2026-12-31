@@ -1,0 +1,4 @@
+7f50dee15d50d94ad258a54960a39196209a53fb00e80fd5e5c1e0abf913c29f  target/release/muxrt
+69dd7c6ef9c10541f7c9ee80c3cdc58a8be4068d74cbca684efbd8d3bfb6b716  target/release/q4-speed
+7877f8ada349e4ba1407e70a8d9c45455c3626595dce80391353295eb1a5a7ef  plugins/mixed-moe/plugin.json
+b70ff75f949cf2398425c96f4455af69cd630dc7be46e101e647b048b3ecbc2f  plugins/mixed-moe/worker

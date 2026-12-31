@@ -1,0 +1,72 @@
+{
+  "initial": {
+    "routes": 3072,
+    "activation_words": 1572864,
+    "activation_diffs": 633327,
+    "matched_activations": 0,
+    "matched_outputs": 0,
+    "output_words": 6291456,
+    "output_diffs": 3563754,
+    "output_diffs_on_matched_activations": 0,
+    "product_diffs": [
+      3563754,
+      4116152,
+      4294614,
+      4221807,
+      3968862
+    ],
+    "activation_probes": [
+      633328,
+      551001,
+      521519,
+      409911,
+      618037,
+      407736,
+      325954,
+      1124,
+      708337,
+      644136,
+      625476,
+      535750,
+      701727,
+      643578,
+      455950,
+      365646
+    ]
+  },
+  "rounded": {
+    "routes": 3072,
+    "activation_words": 1572864,
+    "activation_diffs": 1124,
+    "matched_activations": 2146,
+    "matched_outputs": 2063,
+    "output_words": 6291456,
+    "output_diffs": 38051,
+    "output_diffs_on_matched_activations": 406,
+    "product_diffs": [
+      38051,
+      2232257,
+      2861484,
+      2615117,
+      1642667
+    ],
+    "activation_probes": [
+      633328,
+      551001,
+      521519,
+      409911,
+      618037,
+      407736,
+      325954,
+      1124,
+      708337,
+      644136,
+      625476,
+      535750,
+      701727,
+      643578,
+      455950,
+      365646
+    ]
+  }
+}

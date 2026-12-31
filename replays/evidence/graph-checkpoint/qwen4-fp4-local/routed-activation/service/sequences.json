@@ -1,0 +1,17 @@
+[
+  {
+    "tokens": 16,
+    "changed": 4,
+    "measured_changed": 4
+  },
+  {
+    "tokens": 128,
+    "changed": 15,
+    "measured_changed": 5
+  },
+  {
+    "tokens": 512,
+    "changed": 13,
+    "measured_changed": 3
+  }
+]

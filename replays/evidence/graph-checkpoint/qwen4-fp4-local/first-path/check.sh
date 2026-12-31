@@ -17,3 +17,15 @@ jq -e --slurpfile prev ../graph-match/report.json '
        .words==$r.words and .changed==$r.changed and
        ((.relative_l2-$r.relative_l2)|fabs)<1e-12)
 ' report.json >/dev/null
+bash -n blocks.sh
+jq -e '
+    keys==["128","16","32","8"] and
+    all(.[]; (.positions|length)==128 and all(.positions[];.words==28672) and
+        .all.words==3670016 and .first16.words==458752 and
+        .all.changed==(.positions|map(.changed)|add) and
+        .first16.changed==(.positions[:16]|map(.changed)|add) and
+        .later.changed==.all.changed-.first16.changed and
+        .positions[0].changed==0) and
+    (to_entries|min_by(.value.all.relative_l2)|.key)=="16" and
+    .["16"].first16.changed==199 and .["16"].positions[16].changed==6867
+' blocks.json >/dev/null

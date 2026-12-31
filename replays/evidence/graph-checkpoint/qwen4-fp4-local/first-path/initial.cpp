@@ -1,24 +1,6 @@
 // Check a cold first row without a model loader. With zero previous state,
 // each head is a scalar scaled Q.K times its gain-weighted value vector.
-#include <cmath>
-#include <cstdint>
-#include <cstring>
-#include <iostream>
-#include <stdexcept>
-#include <vector>
-
-static float decode(uint16_t bits) {
-    uint32_t word=uint32_t(bits)<<16;
-    float x;
-    std::memcpy(&x,&word,4);
-    if(!std::isfinite(x)) throw std::runtime_error("nonfinite input");
-    return x;
-}
-static float bf(float x) {
-    uint32_t word;
-    std::memcpy(&word,&x,4);
-    return decode((word+0x7fff+((word>>16)&1))>>16);
-}
+#include "rounding.hpp"
 
 int main() try {
     std::vector<uint16_t> trace(53312*128);

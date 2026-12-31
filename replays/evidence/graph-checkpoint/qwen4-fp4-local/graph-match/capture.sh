@@ -116,6 +116,7 @@ if $early;then
     cmp "$out/report.json" "$observer/report.json"
     g++ -std=c++17 -ffp-contract=off -O2 "$observer/initial.cpp" -o "$g/initial"
     "$g/initial" <"$g/values1" |cmp - "$observer/initial.txt"
+    bash "$observer/blocks.sh" "$q" "$layout" "$g/values1" >"$out/blocks.json"
     if [[ -n $trial ]];then
         cp -r "$mm" "$g/candidate"
         gzip -dc "$trial" |patch -s -d "$g/candidate" -p1 --fuzz=0

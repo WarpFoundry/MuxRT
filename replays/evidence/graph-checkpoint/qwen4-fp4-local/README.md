@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Prefill workspace reuse](prefill-workspace/) cut launches from 6,814 to 3,481 for 512 tokens. All ten paired service requests reached the first token sooner. Short-input results were mixed.
+
 [Deferring restored experts](deferred-restores/) preserved cache access order and output scores but slowed every paired development request. The original dispatch order remains in use.
 
 [Route packing replay](route-order/) found that the 256-row reference packer moved jobs on fixed input. Replaying those orders inside native experts preserved every output score on both tested prefixes.

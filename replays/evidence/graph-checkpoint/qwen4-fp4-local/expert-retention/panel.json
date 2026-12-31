@@ -1,0 +1,18 @@
+{
+  "all": {
+    "count": 384,
+    "control_ms": 472.0187395,
+    "candidate_ms": 437.507859,
+    "faster": 316,
+    "copies": 525486,
+    "additional_hits": 86901
+  },
+  "after_initial_24": {
+    "count": 360,
+    "control_ms": 467.8950655,
+    "candidate_ms": 436.92013,
+    "faster": 292,
+    "copies": 493453,
+    "additional_hits": 81992
+  }
+}

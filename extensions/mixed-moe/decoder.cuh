@@ -117,6 +117,9 @@ public:
         if (preload) {
             if (!first_route || !backing) throw std::invalid_argument("missing first-route backing");
             for (auto& layer:layers_) layer.experts.stage();
+#ifdef MUXRT_RETAIN_EXPERTS
+            cache_.finish_staging(layers_.size(),256);
+#endif
         }
         std::vector<uint8_t>().swap(staging_);
     }

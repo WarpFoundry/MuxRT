@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Optional expert retention](expert-retention/) reduced host restores on changing prompts. Across two service comparisons the 128- and 512-token medians improved, but 16-token TTFT regressed. Default builds retain shared LRU eviction.
+
 [Expert restore counts](restore-counts/) distinguish host transfers from fresh file loads. Across 24 distinct development prompts the median restored payload was 2,661 MiB despite zero new loads.
 
 A [combined prefill trial](aligned-prefill/) reduced the fixed 512-token first step but lost 13 net development answers and increased median time across distinct questions. Production dispatch is unchanged.

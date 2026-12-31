@@ -594,6 +594,8 @@ int main(int argc,char** argv) try {
         const std::string prefix="model.language_model.layers.19.mlp.experts.";
         ExpertCache staged(layout,2048,512,6,4,4,2);
         auto pending=staged.stage(prefix,8);
+        staged.finish_staging(1,8);
+        if (staged.retention()) throw std::runtime_error("tight cache reserved expert slots");
         const unsigned order[]={6,3,0,2,1,4,5,7};
         for (unsigned i=0;i<4;++i)
             staged.promote(prefix+std::to_string(order[i])+".",pending);
@@ -617,6 +619,38 @@ int main(int argc,char** argv) try {
         }
         if (staged.loads()!=8 || staged.allocated()!=6*staged.slot_bytes())
             throw std::runtime_error("staged expert reread or over-allocation");
+    }
+    // Three layers compete for eight shared slots. Protect one host-backed
+    // image per layer, scan all the others, then release and evict it.
+    {
+        ExpertCache cache(layout,2048,512,20,4,12);
+        auto prefix=[](unsigned i) {
+            return "model.language_model.layers."+std::to_string(17+i)+".mlp.experts.";
+        };
+        auto key=[&](unsigned i,unsigned id) { return prefix(i)+std::to_string(id)+"."; };
+        for (unsigned i=0;i<3;++i) cache.stage(prefix(i),8);
+        cache.finish_staging(3,8);
+        if (cache.retention()!=1) throw std::runtime_error("incorrect expert retention budget");
+        for (unsigned i=0;i<3;++i) {
+            cache.acquire(key(i,4),4);
+            cache.retain(key(i,4),true);
+        }
+        auto sweep=[&] {
+            for (unsigned i=0;i<3;++i)
+                for (unsigned j=5;j<8;++j) cache.acquire(key(i,j),j);
+        };
+        sweep();
+        auto hits=cache.hits();
+        for (unsigned i=0;i<3;++i) cache.acquire(key(i,4),4);
+        if (cache.hits()!=hits+3 || cache.replaceable()!=5)
+            throw std::runtime_error("retained expert displaced by a scan");
+        cache.retain(key(0,4),false);
+        sweep();
+        auto copies=cache.restores();
+        cache.acquire(key(0,4),4);
+        if (cache.restores()!=copies+1 || cache.replaceable()!=6 ||
+            cache.allocated()!=20*cache.slot_bytes() || cache.host_bytes()!=12*cache.slot_bytes())
+            throw std::runtime_error("released expert did not return to LRU");
     }
     {
         ExpertCache staged(layout,2048,512,10,8,248);

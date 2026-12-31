@@ -1,0 +1,116 @@
+{
+  "control": {
+    "development": {
+      "requests": 24,
+      "prefill": 36942,
+      "decode": 0,
+      "first_ms": 485.08109349999995,
+      "decode_tps": null
+    },
+    "repeated": [
+      {
+        "requests": 5,
+        "prefill": 0,
+        "decode": 0,
+        "first_ms": 30.507755,
+        "decode_tps": 75.65963817714929
+      },
+      {
+        "requests": 5,
+        "prefill": 155,
+        "decode": 95,
+        "first_ms": 147.302887,
+        "decode_tps": 72.97471734483807
+      },
+      {
+        "requests": 5,
+        "prefill": 2365,
+        "decode": 280,
+        "first_ms": 608.944399,
+        "decode_tps": 67.48293029400654
+      }
+    ],
+    "changing": [
+      {
+        "requests": 5,
+        "prefill": 892,
+        "decode": 331,
+        "first_ms": 58.168934,
+        "decode_tps": 71.99983422758167
+      },
+      {
+        "requests": 5,
+        "prefill": 2352,
+        "decode": 719,
+        "first_ms": 205.63239,
+        "decode_tps": 69.68351924331057
+      },
+      {
+        "requests": 5,
+        "prefill": 3864,
+        "decode": 306,
+        "first_ms": 633.561099,
+        "decode_tps": 67.01294069921231
+      }
+    ],
+    "all_prefill": 56529,
+    "all_decode": 3979
+  },
+  "retained": {
+    "development": {
+      "requests": 24,
+      "prefill": 32033,
+      "decode": 0,
+      "first_ms": 442.6350555,
+      "decode_tps": null
+    },
+    "repeated": [
+      {
+        "requests": 5,
+        "prefill": 0,
+        "decode": 0,
+        "first_ms": 30.432266,
+        "decode_tps": 75.75266637265204
+      },
+      {
+        "requests": 5,
+        "prefill": 170,
+        "decode": 30,
+        "first_ms": 147.801316,
+        "decode_tps": 74.00865992105031
+      },
+      {
+        "requests": 5,
+        "prefill": 2175,
+        "decode": 155,
+        "first_ms": 607.046388,
+        "decode_tps": 69.0406299550604
+      }
+    ],
+    "changing": [
+      {
+        "requests": 5,
+        "prefill": 935,
+        "decode": 363,
+        "first_ms": 60.571142,
+        "decode_tps": 71.5275024796797
+      },
+      {
+        "requests": 5,
+        "prefill": 2209,
+        "decode": 702,
+        "first_ms": 196.609992,
+        "decode_tps": 70.20464799981552
+      },
+      {
+        "requests": 5,
+        "prefill": 3540,
+        "decode": 287,
+        "first_ms": 622.417735,
+        "decode_tps": 67.61717390208067
+      }
+    ],
+    "all_prefill": 50828,
+    "all_decode": 3721
+  }
+}

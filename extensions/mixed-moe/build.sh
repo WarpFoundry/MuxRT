@@ -4,6 +4,12 @@ flags=()
 # CUDA 13 emits the hardware E2M1 pair conversion for the 120a image.
 # Keep the original target for the separately validated gate experiment.
 arch=${MUXRT_CUDA_ARCH:-sm_120a}
+if [[ ${1:-} == --retain-experts ]]; then
+    shift
+    [[ $# == 2 ]] && jq -e '.routing.preload_experts==true' "$2" >/dev/null ||
+        { echo 'expert retention requires a preloaded plan' >&2; exit 2; }
+    flags+=(-DMUXRT_RETAIN_EXPERTS)
+fi
 if [[ ${1:-} == --experimental-gate-replay ]];then
     shift
     arch=${MUXRT_CUDA_ARCH:-sm_120}
@@ -11,7 +17,7 @@ if [[ ${1:-} == --experimental-gate-replay ]];then
     flags+=(-DMUXRT_EXPERIMENTAL_GATE_REPLAY)
     echo 'Experimental BF16 gate replay uses an estimated rounding margin.' >&2
 fi
-[[ $# == 1 || $# == 2 ]] || { echo "expected [--experimental-gate-replay] PLUGINS [PLAN]" >&2; exit 2; }
+[[ $# == 1 || $# == 2 ]] || { echo "expected [--retain-experts | --experimental-gate-replay] PLUGINS [PLAN]" >&2; exit 2; }
 if [[ $# == 2 ]]; then plan=$(realpath -e "$2"); fi
 dest=$(realpath -m "${1:?plugins}/mixed-moe")
 cd "$(dirname "$0")/../.."

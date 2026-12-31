@@ -5,6 +5,7 @@
 #include <list>
 #include <future>
 #include <unordered_map>
+#include <array>
 
 namespace mixed_moe {
 struct Expert {
@@ -78,6 +79,7 @@ struct ExpertReader {
 class ExpertCache {
     struct Slot {
         std::string key;
+        bool retained=false;
         Upload upload;
         Expert projections{};
         Slot(size_t bytes, std::vector<uint8_t>& staging):upload(bytes,staging) {}
@@ -138,6 +140,8 @@ class ExpertCache {
     };
     const size_t fixed_per_layer_,backing_limit_,pin_limit_;
     std::list<Slot> fixed_;
+    std::list<Slot> retained_;
+    unsigned per_layer_=0;
     std::unordered_map<std::string,Image> backing_;
     size_t restores_=0;
     std::vector<uint8_t> reads_[2];
@@ -192,14 +196,33 @@ public:
     }
     unsigned hidden() const { return hidden_; }
     unsigned width() const { return width_; }
-    size_t replaceable() const { return capacity_-fixed_.size(); }
+    size_t replaceable() const { return capacity_-fixed_.size()-retained_.size(); }
+    // After preload a layer can request at most count-fixed distinct
+    // host images. Leave enough shared LRU space for that entire set.
+    void finish_staging(unsigned layers,unsigned count) {
+        if (!layers || count>256 || count<=fixed_per_layer_ ||
+            fixed_.size()!=layers*fixed_per_layer_ || backing_.size()!=layers*(count-fixed_per_layer_) ||
+            replaceable()<count) return;
+        per_layer_=(replaceable()-(count-fixed_per_layer_))/layers;
+    }
+    unsigned retention() const { return per_layer_; }
+    bool dynamic(unsigned rank) const { return rank>=fixed_per_layer_; }
+    unsigned host_candidates(unsigned count) const { return count-fixed_per_layer_; }
+    void retain(const std::string& key,bool keep) {
+        auto pos=resident_.at(key);
+        if (pos->retained==keep || !backing_.count(key))
+            throw std::logic_error("invalid expert retention change");
+        auto& dst=keep ? retained_ : slots_;
+        dst.splice(dst.begin(),keep ? slots_ : retained_,pos);
+        pos->retained=keep;
+    }
     size_t hits() const { return hits_; }
     size_t loads() const { return loads_; }
     size_t restores() const { return restores_; }
     size_t pinned_bytes() const { return pages_.allocated(); }
     size_t host_bytes() const { return slot_bytes()*backing_.size(); }
     size_t slot_bytes() const { return size_t(hidden_)*width_*3/16*9; }
-    size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()); }
+    size_t allocated() const { return slot_bytes()*(slots_.size()+fixed_.size()+retained_.size()); }
     // Stage the whole layer before any routing decisions. Only the
     // unobserved prefix is provisional. Other experts start on the host.
     std::vector<std::string> stage(const std::string& prefix,unsigned count) {
@@ -312,11 +335,11 @@ public:
         }
         const bool fixed=placement_rank<fixed_per_layer_;
         if (auto hit=resident_.find(key);hit!=resident_.end()) {
-            if (!fixed) slots_.splice(slots_.begin(),slots_,hit->second);
+            if (!fixed && !hit->second->retained) slots_.splice(slots_.begin(),slots_,hit->second);
             ++hits_;
             return hit->second->projections;
         }
-        if (slots_.size()+fixed_.size()<capacity_) slots_.emplace_back(slot_bytes(),staging_);
+        if (slots_.size()<replaceable()) slots_.emplace_back(slot_bytes(),staging_);
         if (slots_.empty()) throw std::logic_error("no replaceable expert slot");
         auto pos=std::prev(slots_.end());
         auto& victim=*pos;
@@ -716,6 +739,30 @@ class SparseLayer {
     std::string prefix_;
     unsigned hidden_, count_, k_;
     ExpertOrder placement_;
+    std::array<uint8_t,256> frequency_{};
+    std::array<bool,256> retained_{};
+    // One vote per dispatch, independent of how many tokens route to
+    // an expert. A retained image stays host-backed and can rejoin LRU.
+    void update_retention(const std::array<bool,256>& used) {
+        std::array<unsigned,256> ids;
+        unsigned n=0;
+        for (unsigned id=0;id<count_;++id) {
+            frequency_[id]=frequency_[id]*7/8+(used[id] ? 8 : 0);
+            if (used[id] || retained_[id]) ids[n++]=id;
+        }
+        unsigned keep=std::min(n,cache_.retention());
+        std::partial_sort(ids.begin(),ids.begin()+keep,ids.begin()+n,[&](unsigned a,unsigned b) {
+            if (frequency_[a]!=frequency_[b]) return frequency_[a]>frequency_[b];
+            if (retained_[a]!=retained_[b]) return retained_[a];
+            return a<b;
+        });
+        for (unsigned i=0;i<n;++i) {
+            unsigned id=ids[i];
+            if (retained_[id]==(i<keep)) continue;
+            cache_.retain(prefix_+"experts."+std::to_string(id)+".",i<keep);
+            retained_[id]=i<keep;
+        }
+    }
     std::vector<std::string> pending_;
     unsigned assigned_=0;
     unsigned observe(unsigned id) {
@@ -904,9 +951,11 @@ public:
         }
         if (single) std::sort(order,order+k_);
         else checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
+        const bool retain=cache_.retention()!=0;
         auto dispatch=[&](auto wave) {
             using Batch=decltype(wave);
-            ExpertCache::Batch uploads(cache_,single ? k_ : count_);
+            std::array<bool,256> used{};
+            ExpertCache::Batch uploads(cache_,single ? k_ : retain ? cache_.host_candidates(count_) : count_);
             unsigned pending=0;
             auto flush=[&] {
                 if (!pending) return;
@@ -939,10 +988,12 @@ public:
                 if (!single && work[id].empty()) continue;
                 // Each outstanding job can pin at most one LRU entry. A new
                 // acquisition can only evict the least recently used entry.
-                if (pending>=cache_.replaceable()) flush();
+                if (!retain && pending>=cache_.replaceable()) flush();
                 const bool queued=ids[head]==id;
+                auto rank=observe(id);
+                if (retain && cache_.dynamic(rank)) used[id]=true;
                 auto expert=cache_.acquire(queued ? reads[head].name() : prefix_+"experts."+std::to_string(id)+".",
-                                           observe(id),queued ? &reads[head] : nullptr,&uploads);
+                                           rank,queued ? &reads[head] : nullptr,&uploads);
                 if (queued) {
                     fill(head);
                     head^=1;
@@ -960,9 +1011,10 @@ public:
                 }
             }
             flush();
+            if (retain) update_retention(used);
         };
         if (!scratch.prefer_wide(rows,count_,a4)) dispatch(ExpertWave{});
-        else if (scratch.borrowed && cache_.replaceable()>=SlabWave::limit) dispatch(SlabWave{});
+        else if (scratch.borrowed && (retain || cache_.replaceable()>=SlabWave::limit)) dispatch(SlabWave{});
         else dispatch(PrefillWave{});
         if (single) {
             // Launch arguments carry one row directly, avoiding a blocking

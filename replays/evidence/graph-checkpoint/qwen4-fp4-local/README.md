@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [request-level graph audit](request-graphs/) joined 768 Flare answers to 1,562 observer events. All 37 changed answers occurred with identical graph sequences across two development passes. Of these, 31 had unique winners both times. MuxRT missed 21 distinct reference successes.
+
 The [first mixer replay](mixer-stages/) matched all tested BF16 boundaries for three graph sizes. Different Flare graph sizes changed the merged activation for 127 of 3,072 positions. Extending this dispatch to all residual mixers lost five net development answers. The default worker is unchanged.
 
 The [independent graph prefix replay](first-mix/) found 91 differences in the first grouped normalization across 3,072 positions. Reordering the reduction removed all observed differences at this boundary. Applying the change to every mixer cost five net development answers, so the worker remains unchanged.

@@ -1,0 +1,329 @@
+{
+  "all": {
+    "questions": 384,
+    "changed_vectors": 294,
+    "changed_ids": 37,
+    "changed_unique": 31,
+    "changed_unique_correctness": 19,
+    "changed_correctness": 22,
+    "correct_first": 237,
+    "correct_second": 245,
+    "muxrt_correct": 245,
+    "missed_first": 13,
+    "missed_second": 16,
+    "missed_both_unique": 6,
+    "missed_both": 8
+  },
+  "same_path": {
+    "questions": 381,
+    "changed_vectors": 291,
+    "changed_ids": 37,
+    "changed_unique": 31,
+    "changed_unique_correctness": 19,
+    "changed_correctness": 22,
+    "correct_first": 237,
+    "correct_second": 245,
+    "muxrt_correct": 245,
+    "missed_first": 13,
+    "missed_second": 16,
+    "missed_both_unique": 6,
+    "missed_both": 8
+  },
+  "other_path": {
+    "questions": 3,
+    "changed_vectors": 3,
+    "changed_ids": 0,
+    "changed_unique": 0,
+    "changed_unique_correctness": 0,
+    "changed_correctness": 0,
+    "correct_first": 0,
+    "correct_second": 0,
+    "muxrt_correct": 0,
+    "missed_first": 0,
+    "missed_second": 0,
+    "missed_both_unique": 0,
+    "missed_both": 0
+  },
+  "by_path": [
+    {
+      "first": [
+        128
+      ],
+      "second": [
+        128
+      ],
+      "questions": 77,
+      "changed_vectors": 0,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 50,
+      "correct_second": 50,
+      "muxrt_correct": 48,
+      "missed_first": 4,
+      "missed_second": 4,
+      "missed_both_unique": 4,
+      "missed_both": 4
+    },
+    {
+      "first": [
+        128,
+        128
+      ],
+      "second": [
+        256
+      ],
+      "questions": 1,
+      "changed_vectors": 1,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 0,
+      "correct_second": 0,
+      "muxrt_correct": 0,
+      "missed_first": 0,
+      "missed_second": 0,
+      "missed_both_unique": 0,
+      "missed_both": 0
+    },
+    {
+      "first": [
+        256
+      ],
+      "second": [
+        256
+      ],
+      "questions": 226,
+      "changed_vectors": 213,
+      "changed_ids": 32,
+      "changed_unique": 27,
+      "changed_unique_correctness": 17,
+      "changed_correctness": 19,
+      "correct_first": 134,
+      "correct_second": 139,
+      "muxrt_correct": 140,
+      "missed_first": 8,
+      "missed_second": 9,
+      "missed_both_unique": 1,
+      "missed_both": 3
+    },
+    {
+      "first": [
+        256
+      ],
+      "second": [
+        512
+      ],
+      "questions": 1,
+      "changed_vectors": 1,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 0,
+      "correct_second": 0,
+      "muxrt_correct": 0,
+      "missed_first": 0,
+      "missed_second": 0,
+      "missed_both_unique": 0,
+      "missed_both": 0
+    },
+    {
+      "first": [
+        512
+      ],
+      "second": [
+        128
+      ],
+      "questions": 1,
+      "changed_vectors": 1,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 0,
+      "correct_second": 0,
+      "muxrt_correct": 0,
+      "missed_first": 0,
+      "missed_second": 0,
+      "missed_both_unique": 0,
+      "missed_both": 0
+    },
+    {
+      "first": [
+        512
+      ],
+      "second": [
+        512
+      ],
+      "questions": 72,
+      "changed_vectors": 72,
+      "changed_ids": 5,
+      "changed_unique": 4,
+      "changed_unique_correctness": 2,
+      "changed_correctness": 3,
+      "correct_first": 49,
+      "correct_second": 52,
+      "muxrt_correct": 52,
+      "missed_first": 1,
+      "missed_second": 3,
+      "missed_both_unique": 1,
+      "missed_both": 1
+    },
+    {
+      "first": [
+        512,
+        128
+      ],
+      "second": [
+        512,
+        128
+      ],
+      "questions": 5,
+      "changed_vectors": 5,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 3,
+      "correct_second": 3,
+      "muxrt_correct": 4,
+      "missed_first": 0,
+      "missed_second": 0,
+      "missed_both_unique": 0,
+      "missed_both": 0
+    },
+    {
+      "first": [
+        512,
+        256
+      ],
+      "second": [
+        512,
+        256
+      ],
+      "questions": 1,
+      "changed_vectors": 1,
+      "changed_ids": 0,
+      "changed_unique": 0,
+      "changed_unique_correctness": 0,
+      "changed_correctness": 0,
+      "correct_first": 1,
+      "correct_second": 1,
+      "muxrt_correct": 1,
+      "missed_first": 0,
+      "missed_second": 0,
+      "missed_both_unique": 0,
+      "missed_both": 0
+    }
+  ],
+  "nonminimum": [
+    {
+      "pass": 1,
+      "id": 796,
+      "tokens": 175,
+      "path": [
+        128,
+        128
+      ]
+    },
+    {
+      "pass": 1,
+      "id": 4873,
+      "tokens": 111,
+      "path": [
+        512
+      ]
+    },
+    {
+      "pass": 2,
+      "id": 10856,
+      "tokens": 254,
+      "path": [
+        512
+      ]
+    }
+  ],
+  "tied_requests": 20,
+  "changed_paths": [
+    796,
+    4873,
+    10856
+  ],
+  "changed_unique_same_path": [
+    393,
+    670,
+    853,
+    795,
+    562,
+    636,
+    744,
+    7068,
+    7073,
+    7540,
+    6847,
+    4694,
+    4848,
+    4862,
+    8097,
+    8738,
+    8948,
+    8439,
+    7823,
+    7870,
+    7887,
+    8578,
+    8466,
+    8669,
+    8280,
+    11095,
+    11000,
+    11123,
+    10852,
+    2479,
+    2343
+  ],
+  "missed_either": [
+    838,
+    203,
+    571,
+    853,
+    636,
+    7044,
+    7207,
+    7540,
+    6847,
+    4848,
+    4781,
+    8097,
+    8381,
+    8738,
+    8948,
+    8439,
+    11080,
+    11000,
+    2464,
+    2479,
+    2343
+  ],
+  "missed_both": [
+    838,
+    203,
+    7044,
+    7207,
+    4781,
+    8381,
+    11080,
+    2464
+  ],
+  "missed_both_same_unique": [
+    203,
+    7207,
+    4781,
+    8381,
+    11080,
+    2464
+  ]
+}

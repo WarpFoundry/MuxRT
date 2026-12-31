@@ -1,0 +1,5 @@
+{"elapsed_ms":1630.643144,"expert_bytes":11814764544,"hits":4650,"host_restores":{"decode":0,"prefill":338,"slot_bytes":1769472},"loads":0,"logits":[7.231868743896484],"ms":[1630.453955],"token_ids":[220]}
+{"elapsed_ms":459.587878,"expert_bytes":11814764544,"hits":4438,"host_restores":{"decode":0,"prefill":418,"slot_bytes":1769472},"loads":0,"logits":[8.192949295043945],"ms":[459.432881],"token_ids":[19789]}
+{"elapsed_ms":360.513667,"expert_bytes":11814764544,"hits":4459,"host_restores":{"decode":0,"prefill":520,"slot_bytes":1769472},"loads":0,"logits":[6.888795375823975],"ms":[360.361952],"token_ids":[220]}
+{"elapsed_ms":262.789818,"expert_bytes":11814764544,"hits":4650,"host_restores":{"decode":0,"prefill":338,"slot_bytes":1769472},"loads":0,"logits":[7.231868743896484],"ms":[262.653845],"token_ids":[220]}
+{"elapsed_ms":264.227733,"expert_bytes":11814764544,"hits":4438,"host_restores":{"decode":0,"prefill":418,"slot_bytes":1769472},"loads":0,"logits":[8.192949295043945],"ms":[264.086001],"token_ids":[19789]}

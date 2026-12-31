@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Dispatch experiments](dispatch-review/) preserved all 360 native timing outputs. None of seven trials improved more than three of five long requests. A separate two-partition reduction lost eight correct answers on development. The experimental worker stays at 249/384.
+
 [Placement replay](route-boundaries/) reproduced changes in BF16 partition sums with a single same-expert swap at 256 rows. Fixed and sorted layouts stayed stable. The [installed matrix worker](mixer-schedule/) measured 279.87 ms device prefill at 512 tokens. Paired timing and per-question acceptance remain open.
 
 [Routed activation rounding](routed-activation/) reached 249/384 on development and 343.96 ms service TTFT at 512 tokens. Six questions answered correctly by both Flare passes remain wrong. The matrix path remains experimental.

@@ -2,14 +2,14 @@
 // Included in mixed_moe after Projection and checked. One warp owns
 // the full reduction for its rectangle, independent of input length.
 namespace mx_span {
-template<int M,int N,int K=0>
-__global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
-    unsigned col=(blockIdx.x*(blockDim.x/32)+threadIdx.x/32)*(M*16);
+// Nonzero DecodeCols specializes single-row launches only.
+template<int M,int N,int DecodeCols=0>
+__device__ __forceinline__ void rectangle(Projection p,const uint8_t* x,float* y,unsigned rows,unsigned col) {
     if (col>=p.rows) return;
     unsigned row=blockIdx.y*N*8;
-    unsigned g=threadIdx.x%32/4,c=threadIdx.x%4,k=K?K:p.cols;
+    unsigned g=threadIdx.x%32/4,c=threadIdx.x%4,k=DecodeCols?DecodeCols:p.cols;
     float sums[M][N][4]={};
-    #pragma unroll (K?8:1)
+    #pragma unroll (DecodeCols?8:1)
     for (unsigned j=0;j<k/32;++j) {
         unsigned a[M][4],b[N][2],sa[M],sb[N];
         #pragma unroll
@@ -22,7 +22,7 @@ __global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
         }
         #pragma unroll
         for (int t=0;t<N;++t) {
-            unsigned r=min(row+8*t+g,rows-1);
+            unsigned r=DecodeCols ? 0 : min(row+8*t+g,rows-1);
             auto v=reinterpret_cast<const unsigned*>(x+r*k)+j*8+c;
             b[t][0]=v[0]; b[t][1]=v[4];
             sb[t]=x[rows*k+r*(k/32)+j];
@@ -45,7 +45,7 @@ __global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
         #pragma unroll
         for (int r=0;r<2;++r) {
             unsigned token=row+8*t+2*c+r;
-            if (token>=rows) continue;
+            if (DecodeCols ? token!=0 : token>=rows) continue;
             #pragma unroll
             for (int i=0;i<M;++i) {
                 auto out=y+token*p.rows+col+16*i+g;
@@ -54,6 +54,41 @@ __global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
             }
         }
     }
+}
+template<int M,int N,int DecodeCols=0>
+__global__ void grid(Projection p,const uint8_t* x,float* y,unsigned rows) {
+    unsigned col=(blockIdx.x*(blockDim.x/32)+threadIdx.x/32)*(M*16);
+    rectangle<M,N,DecodeCols>(p,x,y,rows,col);
+}
+
+// Assign one warp to one output rectangle. Aligned projection boundaries
+// need no padding, even for small gates alongside much larger projections.
+template<int M,int N,int DecodeCols,class Group>
+__global__ void joined(const __grid_constant__ Group group,const uint8_t* x,unsigned rows) {
+    unsigned col=(blockIdx.x*(blockDim.x/32)+threadIdx.x/32)*(M*16);
+    // After a match the local column stays in range for the rest of the scan.
+    auto t=group.items[0];
+    #pragma unroll
+    for (unsigned i=1;i<sizeof(group.items)/sizeof(t);++i) {
+        if (col>=t.p.rows) { col-=t.p.rows; t=group.items[i]; }
+    }
+    rectangle<M,N,DecodeCols>(t.p,x,t.out,rows,col);
+}
+template<class Group>
+inline void dispatch_2048(const Group& group,const uint8_t* packed,unsigned rows) {
+    unsigned total=0;
+    bool wide=rows>=24;
+    for (auto t:group.items) {
+        total+=t.p.rows;
+        wide=wide && t.p.rows%32==0;
+    }
+    if (rows==1)
+        joined<1,1,2048><<<total/16,32>>>(group,packed,rows);
+    else if (wide)
+        joined<2,4,0><<<dim3((total+127)/128,(rows+31)/32),128>>>(group,packed,rows);
+    else
+        joined<1,1,0><<<dim3((total+63)/64,(rows+7)/8),128>>>(group,packed,rows);
+    checked(cudaGetLastError());
 }
 inline bool eligible(Projection p) {
     return p.encoding==Encoding::MXFP8 && p.rows%16==0 && p.cols%32==0 &&

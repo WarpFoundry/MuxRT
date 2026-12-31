@@ -589,6 +589,7 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
         for (auto t:targets) aligned &=mx_span::eligible(t.p);
         if ((uniform_matrix || rows>=128) && aligned) {
             auto packed=mx_span::pack(in,scratch,rows*cols);
+            if (uniform_matrix && cols==2048) return mx_span::dispatch_2048(group,packed,rows);
             for (auto t:targets) mx_span::apply(t.p,packed,t.out,rows);
             return;
         }

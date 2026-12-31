@@ -43,4 +43,6 @@ bash extensions/mixed-moe/check-plan.sh ./uniform-plugins "$MODEL"
 bash extensions/mixed-moe/check-uniform.sh "$MODEL" "$LAYOUT"
 ```
 
-The last command builds a fresh worker and a direct stream harness. It checks all vocabulary scores after each incremental step against a fresh full-history pass. See [measurements and limits](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-history/). This mode changes numerical results compared with the original matrix experiment. Neither experimental policy has passed the Flare accuracy requirement.
+For a checkpoint-free comparison against independent projections, run `bash extensions/mixed-moe/check-fanout.sh`. It checks 27 combinations of destination widths and prompt lengths, including partial tiles and padding around each output. The [shared-input measurements](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-fanout/) cover the full worker.
+
+The uniform check builds a fresh worker and a direct stream harness. It checks all vocabulary scores after each incremental step against a fresh full-history pass. See [measurements and limits](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/matrix-history/). This mode changes numerical results compared with the original matrix experiment. Neither experimental policy has passed the Flare accuracy requirement.

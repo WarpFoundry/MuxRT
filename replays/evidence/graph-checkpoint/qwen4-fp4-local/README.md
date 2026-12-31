@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Grouped projections](matrix-fanout/) raised installed 512-token decode from 55.34 to 59.16 tokens/s. Device prefill increased to 281.61 ms. Development predictions were unchanged, including eight misses common to both Flare passes. No new paired comparison.
+
 [Uniform matrix reductions](matrix-history/) matched full-history recomputation across 42 requests and 159 positions. Development accuracy was 247/384 with eight common misses. The opt-in worker measured 279.33 ms device prefill and 55.34 tokens/s decode at 512 tokens. No paired release result is available.
 
 [Matrix installation and replay](compute-mode/) passed scored resumption at five lengths. Strict full-history recomputation failed at six of nine lengths, including two changed winners. [Parallel reference verification](reference-prepare/) reduced mean preparation time from 58.81 to 26.09 seconds in four local runs.

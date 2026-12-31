@@ -1,0 +1,47 @@
+[
+  {
+    "path": "native",
+    "correct": 245,
+    "lost_vs_parent": 0,
+    "gained_vs_parent": 0,
+    "missed_first": 20,
+    "missed_second": 12,
+    "missed_both": 9
+  },
+  {
+    "path": "tie",
+    "correct": 233,
+    "lost_vs_parent": 20,
+    "gained_vs_parent": 8,
+    "missed_first": 22,
+    "missed_second": 22,
+    "missed_both": 14
+  },
+  {
+    "path": "full",
+    "correct": 238,
+    "lost_vs_parent": 10,
+    "gained_vs_parent": 15,
+    "missed_first": 14,
+    "missed_second": 16,
+    "missed_both": 8
+  },
+  {
+    "path": "prior_matrix",
+    "correct": 234,
+    "lost_vs_parent": 18,
+    "gained_vs_parent": 7,
+    "missed_first": 22,
+    "missed_second": 20,
+    "missed_both": 12
+  },
+  {
+    "path": "matrix",
+    "correct": 238,
+    "lost_vs_parent": 15,
+    "gained_vs_parent": 19,
+    "missed_first": 18,
+    "missed_second": 14,
+    "missed_both": 8
+  }
+]

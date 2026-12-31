@@ -1,0 +1,11 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -410 +410 @@
+-    return (ordered<<16)|(0xffff-expert);
++    return (ordered<<16)|(expert);
+@@ -872 +872 @@
+-            return logits[a]==logits[b] ? a<b : logits[a]>logits[b];
++            return logits[a]==logits[b] ? a>b : logits[a]>logits[b];
+@@ -946 +946 @@
+-                unsigned id=0xffff-(keys[rank]&0xffff);
++                unsigned id=(keys[rank]&0xffff);

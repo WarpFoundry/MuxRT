@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[First-layer router replay](router-order/) isolated 975 top-eight membership changes on tied scores. Three development trials scored 233, 238 and 238 out of 384 against 245 for native. Production remains unchanged.
+
 [Matched transfer sets](transfer-sets/) distinguish equal transfer counts from equal source slots. Two 256-token prompts retained byte-identical MuxRT scores across one or two grants.
 
 [Layer transfer tracing](layer-traffic/) found different Flare scores at the minimum device pool. One terminal graph showed different transfer counts by layer 1, before the first full attention layer.

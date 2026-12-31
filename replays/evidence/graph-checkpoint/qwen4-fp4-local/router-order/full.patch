@@ -1,0 +1,8 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -881 +881 @@
+-        for (auto& r : routes) r.probability=float(__float2bfloat16(r.probability/total));
++        for (auto& r : routes) r.probability=r.probability/total;
+@@ -954 +954 @@
+-                weights[j]=float(__float2bfloat16(weights[j]/total));
++                weights[j]=weights[j]/total;

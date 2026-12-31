@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Long prefill profile](prefill-budget/) measured 205.62 ms of MXFP8 and 195.23 ms of routed work at 512 tokens. Both exact-output variants took longer. Improving only one group would leave the other kernels above the historical reference time.
+
 [Page-locked preloaded experts](pinned-preload/) reduced service TTFT in 30 of 30 pairs. At 512 tokens the median fell from 608.06 to 559.32 ms. The 128-token decode median fell 4.8%. Keep this profile opt-in.
 
 [Host route workspace](route-workspace/) reuses queues across layers. Development first steps fell from 489.63 to 481.37 ms on a 24-question subset. All score digests matched. Decode results were mixed.

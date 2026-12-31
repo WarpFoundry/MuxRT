@@ -1,0 +1,29 @@
+[
+  {
+    "tokens": 16,
+    "historical_ms": 98.39409,
+    "kernel_ms": 29.597349,
+    "without_mx_ms": 19.710998,
+    "without_experts_ms": 17.799311,
+    "residual_ms": 7.929284,
+    "combined_speedup_if_other_costs_fixed": 0.2394041687601087
+  },
+  {
+    "tokens": 128,
+    "historical_ms": 160.443076,
+    "kernel_ms": 142.761497,
+    "without_mx_ms": 88.936738,
+    "without_experts_ms": 87.480679,
+    "residual_ms": 33.714285,
+    "combined_speedup_if_other_costs_fixed": 0.8603677161051558
+  },
+  {
+    "tokens": 512,
+    "historical_ms": 276.134799,
+    "kernel_ms": 551.973557,
+    "without_mx_ms": 346.322171,
+    "without_experts_ms": 356.61861,
+    "residual_ms": 151.090018,
+    "combined_speedup_if_other_costs_fixed": 3.2059197976443334
+  }
+]

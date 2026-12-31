@@ -33,6 +33,7 @@ for limit in 20 22;do
         bash "$scripts/run.sh" "$dir" "$FLARE_CONFIG"
     bash "$scripts/archive.sh" "$dir" "$g/result-$limit"
     bash "$scripts/activity.sh" "$g/result-$limit/device" >"$g/result-$limit/activity.tsv"
+    bash "$scripts/routes.sh" "$g/result-$limit/device" >"$g/result-$limit/routes.tsv"
     bash "$scripts/check.sh" "$g/target/release/q4-speed" "$g/result-$limit"
 done
 ```

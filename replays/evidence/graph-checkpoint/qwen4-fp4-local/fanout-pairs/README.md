@@ -37,3 +37,11 @@ The [activity breakdown](data/activity.tsv) counts time with any GPU kernel acti
 ## Verification
 
 See [reproduction steps](reproduce.md) and the raw [client](data/pairs/report.json) and [device](data/device/prefill.json) reports. Run `bash check.sh /path/to/q4-speed data` to recheck the 20 GiB archive and substitute `full` for `data` to recheck the 22 GiB archive.
+
+## Observed expert paths
+
+[20 GiB](data/routes.tsv) and [22 GiB](full/routes.tsv) showed identical launch sequences at the level checked here. For each measured request, the [route validator](routes.awk) segments phases by the scored output copies and checks their order against the client's device windows. It checks 40 MuxRT ranking and reduction pairs during prefill and another 40 per subsequent output. The first 39 layers used 8 pairs of 16-job gate/up and down waves for 16 tokens, 5 pairs of up to 224 jobs for 128 tokens and 19 pairs of up to 224 jobs for 512 tokens, per layer. The final row and every decode layer used one pair of short waves. The [worker source](../../../../../extensions/mixed-moe/experts.cuh) selects these matrix waves only for BF16 expert inputs.
+
+Flare executed 79 ordered gather, W4A16 fused and top-eight sum groups before the first output and 40 before each of the following 15. The last prefill group corresponds to the terminal layer under the [pinned graph structure](../gb206-replay/operands.md). Neither engine showed its packed A4 activation path. Kernel names and counts cannot distinguish graphs with identical launch sequences or prove runtime operand addresses, reciprocal values or rounding equivalence.
+
+Removing or substituting the first gate/up or fused call, or replacing it with a packed A4 quantizer, failed validation for both engines in copies of the first 16-token trace. The raw traces remain unchanged.

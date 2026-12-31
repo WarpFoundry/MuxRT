@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 data=${2:-data}
 bash ../gb206-replay/check-speed.sh "$client" "$data"
 bash activity.sh "$data/device" |cmp - "$data/activity.tsv"
+bash routes.sh "$data/device" |cmp - "$data/routes.tsv"
 jq -e --slurpfile model ../gb206-replay/model.json '
     .root==$model[0].root and .max_model_len==2048 and .flare==$model[0].flare
 ' "$data/model.json" >/dev/null

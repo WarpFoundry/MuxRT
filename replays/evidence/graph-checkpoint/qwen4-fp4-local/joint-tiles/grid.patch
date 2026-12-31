@@ -1,0 +1,12 @@
+--- a/partition.cuh
++++ b/partition.cuh
+@@ -0,0 +1 @@
++#include "grid.cuh"
+@@ -54,0 +56,7 @@
++    if constexpr (Parts==1 || Parts==3) {
++        if (p.rows%128==0 && rows%16==0) {
++            partitioned_grid<K,Parts><<<dim3(p.rows/128,rows/16),128>>>(p,x,out);
++            checked(cudaGetLastError());
++            return;
++        }
++    }

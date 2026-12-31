@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Joint prefill scheduling](joint-tiles/) reduced the experimental 512-token first step from 391.60 to 340.89 ms. All 384 development predictions and winning scores matched the previous matrix path, which still misses the quality gate.
+
 [Long prefill profile](prefill-budget/) measured 205.62 ms of MXFP8 and 195.23 ms of routed work at 512 tokens. Both exact-output variants took longer. Improving only one group would leave the other kernels above the historical reference time.
 
 [Page-locked preloaded experts](pinned-preload/) reduced service TTFT in 30 of 30 pairs. At 512 tokens the median fell from 608.06 to 559.32 ms. The 128-token decode median fell 4.8%. Keep this profile opt-in.

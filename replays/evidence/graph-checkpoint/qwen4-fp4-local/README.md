@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [joint Tensor Core trial](joint-prefill/) lost 22 correct development answers and gained 13. Misses on questions both Flare passes got right rose from 9 to 15. The default worker is unchanged.
+
 The [grouped expert replay](grouped-strides/) reduced warm 512-token TTFT in all 20 pairs. Medians fell from about 671 to 644–645 ms with the host input cache. All 768 MuxRT answers were unchanged. Decode gains did not repeat across series.
 
 The [known-stride replay](known-strides/) reduced 512-token median TTFT from 731.60 to 672.50 ms with swap disabled. Both builds used the same host input cache. All 768 answers and development logits matched the control.

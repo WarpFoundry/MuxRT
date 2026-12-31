@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Route packing replay](route-order/) found that the 256-row reference packer moved jobs on fixed input. Replaying those orders inside native experts preserved every output score on both tested prefixes.
+
 [Route coefficients in launch arguments](route-coefficients/) removed a blocking prefill copy. Both service pairs reduced TTFT at all three lengths. Pooled 512-token decode fell by 0.54%.
 
 [Full-logit candidate screening](warp-projections/) rejected two schedules that matched every output but increased first-step times at all three lengths.

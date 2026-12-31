@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**专家任务排列与可重复性（2026-12-31）**　[离线重放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-order/)使用同一开发请求的两个前缀。固定路由后，Flare 的 128 行打包顺序稳定，256 行的 78 组任务均产生多种排列，未出现重复、遗漏或专家错配。MuxRT 在专家内部重放这 16 轮排列时，全词表分数逐位相同。尚未证明排列变化导致 Flare 的输出变化。
+
 **路由系数随归并内核提交（2026-12-31）**　[四轮服务对照](../replays/evidence/graph-checkpoint/qwen4-fp4-local/route-coefficients/)覆盖 180 次请求，全部 2,880 个生成位置的 ID 和对数概率一致。两组对照的三档设备预填充及首 Token 延迟均下降。512 Token 的首 Token 延迟中位数从 637.90 降至 630.37 毫秒，后续解码从 68.02 降至 67.66 Token/s。保留单行紧凑参数和超限回退。此项仅对照 MuxRT 原版，Flare 验收仍未通过。
 
 **全词表回归检查（2026-12-31）**　[90 条请求的可复用检查](../replays/evidence/graph-checkpoint/qwen4-fp4-local/warp-projections/)逐流核对 1,080 行分数。两种投影调度均与原版完全一致，但轮换 512 Token 的首步中位耗时从 633.25 毫秒升至 667.10 和 669.56 毫秒，保留默认实现。

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Full-logit candidate screening](warp-projections/) rejected two schedules that matched every output but increased first-step times at all three lengths.
+
 [W4A16 scale reads](fused-scales/) bound the two direct weight loads to their 512-byte vectors in all four deployed fused kernels. The raw activation reciprocal check still fails.
 
 [Optional expert retention](expert-retention/) reduced host restores on changing prompts. Across two service comparisons the 128- and 512-token medians improved, but 16-token TTFT regressed. Default builds retain shared LRU eviction.

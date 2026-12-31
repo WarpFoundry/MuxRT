@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**全词表回归检查（2026-12-31）**　[90 条请求的可复用检查](../replays/evidence/graph-checkpoint/qwen4-fp4-local/warp-projections/)逐流核对 1,080 行分数。两种投影调度均与原版完全一致，但轮换 512 Token 的首步中位耗时从 633.25 毫秒升至 667.10 和 669.56 毫秒，保留默认实现。
+
 **W4A16 缩放读取（2026-12-31）**　[部署内核读取范围核对](../replays/evidence/graph-checkpoint/qwen4-fp4-local/fused-scales/)覆盖 715 次图调用和 4 个融合内核，8 处直接权重读取均受 128 元素范围限制，不跨入相邻激活向量。原始校验仍有 30,720 个激活倒数不匹配，未证明间接访问及算术等价性。
 
 **专家驻留（2026-12-31）**　[分层保留近期专家](../replays/evidence/graph-checkpoint/qwen4-fp4-local/expert-retention/)在 90 条请求上保持 1,080 行全词表分数一致。四次服务运行中，128 和 512 Token 的首 Token 延迟中位数分别降至 201.23 和 628.39 毫秒，16 Token 从 57.33 升至 67.14 毫秒。仅在预加载计划构建时显式使用 `--retain-experts` 启用。默认保留共享 LRU。未通过 Flare 验收。

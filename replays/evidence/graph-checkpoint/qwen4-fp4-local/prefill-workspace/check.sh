@@ -18,6 +18,8 @@ for name in baseline wide;do
     jq -R 'split(" ")|map(tonumber)' "$name.txt" |
         jq -es --slurpfile req lengths.txt -f summary.jq | cmp - "$name.json"
 done
+jq -R 'split(" ")|map(tonumber)' wide.txt |
+    jq -es --slurpfile ref ../gb206-replay/device/prefill.json -f budget.jq | cmp - budget.json
 git -C ../../../../.. archive e123b8247108c19d3b260b67fb57f2888ec60283 extensions/mixed-moe |
     tar -x -C "$tmp"
 (cd "$tmp/extensions/mixed-moe"; sha256sum -c "$OLDPWD/sources.sha256")

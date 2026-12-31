@@ -105,3 +105,31 @@ and recurrence, attention and rotation, other). Times are in nanoseconds.
 Memory includes copies and sets. The summaries use independent medians
 in milliseconds. Only the two unions and their intersection determine
 idle time. The six sums can include overlapping execution.
+
+## Where to spend the next prefill optimization effort
+
+On the five changing 512-token prompts, neither projection family alone
+accounts for the gap to the [historical Flare window](../gb206-replay/device/prefill.json).
+Use both dense and routed batches for the next engine experiment.
+Preserve the short-input and decode paths. Require independent numerical
+checks before adopting a new arithmetic order.
+
+| Tokens | Historical Flare ms | Native window ms | Remove dense | Remove routed | Both 3× faster | Both 4× faster |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 98.394 | 59.068 | 43.735 | 47.478 | 41.119 | 38.876 |
+| 128 | 160.443 | 201.122 | 126.935 | 145.973 | 114.898 | 104.120 |
+| 512 | 276.135 | 609.393 | 330.252 | 411.730 | 291.524 | 251.790 |
+
+Only the first two timing columns are observations, taken in different
+runs. The [scenario calculation](budget.jq) subtracts the sum of selected
+kernel durations from each native window, then adds back those durations
+divided by the hypothetical speedup. Dense includes MXFP8 activation work
+and BF16 projections. Routed includes reduction. The table gives medians
+after subtraction. Kernel overlap and newly exposed copies can reduce the
+savings. The model holds all other costs fixed.
+
+[Per-request factors](budget.json) give the common speedup needed to
+reach the historical window under these assumptions, rounded up to
+hundredths. A value of 1 means the window already fits and null means
+no finite factor suffices. Use this for planning only. Release requires
+fresh matched device, client and accuracy measurements.

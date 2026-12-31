@@ -1,0 +1,32 @@
+                if !taps.is_empty() {
+                    use std::os::fd::AsRawFd;
+                    use std::os::unix::fs::OpenOptionsExt;
+                    assert_eq!(taps.len(),81);
+                    let bytes=16384*taps.len();
+                    let file=std::fs::OpenOptions::new().read(true).write(true).create_new(true)
+                        .mode(0o600).open(std::env::var_os("RESIDUAL_FILE").unwrap()).unwrap();
+                    file.set_len(bytes as u64).unwrap();
+                    let dst=libc::mmap(null_mut(),bytes,libc::PROT_READ|libc::PROT_WRITE,
+                        libc::MAP_SHARED,file.as_raw_fd(),0);
+                    assert_ne!(dst,libc::MAP_FAILED);
+                    driver.check("register trace",(driver.host_register)(dst,bytes,0))?;
+                    for (i,(node,address,function)) in taps.into_iter().enumerate(){
+                        let source=nodes[node];
+                        let mut copy=null_mut();
+                        let params=CopyParams{
+                            source:CopyEndpoint{memory_type:2,device:address,pitch:16384,height:1,..Default::default()},
+                            destination:CopyEndpoint{memory_type:1,host:dst.byte_add(i*16384),pitch:16384,height:1,..Default::default()},
+                            width:16384,height:1,depth:1,
+                        };
+                        driver.check("record residual",(driver.graph_copy)(&mut copy,handle,&source,1,&params,graph_context))?;
+                        let mut edges=0;
+                        for j in 0..retained {
+                            if sources[j]==source {
+                                driver.check("order residual",(driver.graph_edges)(handle,&copy,&destinations[j],&[0u8;8],1))?;
+                                edges+=1;
+                            }
+                        }
+                        assert!(edges>0);
+                        eprintln!("residual {i} {node} {function} {edges}");
+                    }
+                }

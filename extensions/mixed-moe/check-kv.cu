@@ -5,6 +5,8 @@
 namespace mixed_moe {
 #include "matrix/recurrent.cuh"
 #include "matrix/causal.cuh"
+#include "matrix/partition.cuh"
+#include "matrix/mixer.cuh"
 }
 #endif
 #include <cstring>
@@ -221,8 +223,49 @@ static void check_workspace() {
     }
 }
 
+// Compare against the separate three-plane projections, including all
+// eight-row remainders of the 64-row expansion grid.
+static void check_mixer() {
+    constexpr unsigned limit=512;
+    Buffer<B> weights(516*8192),norm(limit*8192),mid(limit*256),original(limit*256);
+    Buffer<B> out(limit*2048),expected(limit*2048);
+    Buffer<float> partial(limit*780),down_out(limit*256),up_out(limit*8192);
+    Buffer<float> gains(limit*4),reference(limit*4);
+    unsigned seed=31;
+    auto fill=[&](Buffer<B>& target,size_t size) {
+        std::vector<B> v(size);
+        for (auto& x:v) {
+            seed=1664525u*seed+1013904223u;
+            x=B((float(seed>>8)/8388608.f-1.f)/8.f);
+        }
+        upload(target,v);
+    };
+    fill(weights,516*8192);
+    fill(norm,limit*8192);
+    auto p=[&](unsigned first,unsigned n,unsigned k) {
+        auto ptr=reinterpret_cast<const uint8_t*>(weights.data()+first*8192);
+        return Projection{ptr,nullptr,n,k,Encoding::BF16,1};
+    };
+    auto down=p(0,256,8192),gate=p(256,4,8192),up=p(260,8192,256);
+    for (unsigned rows=128;rows<=limit;rows+=8) {
+        matrix<8192,3>(down,norm.data(),down_out.data(),rows);
+        matrix<8192,3>(gate,norm.data(),reference.data(),rows);
+        shrink_gate<<<rows,256>>>(down_out.data(),original.data(),4);
+        matrix<256,1>(up,original.data(),up_out.data(),rows);
+        merge_groups<<<dim3(8,rows),256>>>(norm.data(),up_out.data(),expected.data(),2048,4);
+        prefill_mix(down,gate,up,norm.data(),partial.data(),mid.data(),gains.data(),out.data(),rows);
+        auto compare=[&](auto& a,auto& b,size_t n) {
+            if (std::memcmp(readback(a,n).data(),readback(b,n).data(),n*sizeof(*a.data())))
+                throw std::runtime_error("mixer mismatch at "+std::to_string(rows)+" rows, "+std::to_string(n)+" elements");
+        };
+        compare(gains,reference,4*rows);
+        compare(mid,original,256*rows);
+        compare(out,expected,2048*rows);
+    }
+}
 int main() try {
     check_workspace();
+    check_mixer();
     check_delta();
     check_conv<1>();
     check_conv<3>();
@@ -295,7 +338,7 @@ int main() try {
         if (std::memcmp(readback(actual,4096).data(),readback(expected,4096).data(),4096*sizeof(B)))
             throw std::runtime_error("long attention mismatch at "+std::to_string(length));
     }
-    std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention, and recurrent spans agree\n";
+    std::cout<<"E4M3 rounding, rotated keys, expanded and tiled causal attention, and recurrent and mixer spans agree\n";
 } catch (const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

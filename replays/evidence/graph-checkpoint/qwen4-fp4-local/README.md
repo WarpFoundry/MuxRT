@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Placement replay](route-boundaries/) reproduced changes in BF16 partition sums with a single same-expert swap at 256 rows. Fixed and sorted layouts stayed stable. The [installed matrix worker](mixer-schedule/) measured 279.87 ms device prefill at 512 tokens. Paired timing and per-question acceptance remain open.
+
 [Routed activation rounding](routed-activation/) reached 249/384 on development and 343.96 ms service TTFT at 512 tokens. Six questions answered correctly by both Flare passes remain wrong. The matrix path remains experimental.
 
 [Joint prefill scheduling](joint-tiles/) reduced the experimental 512-token first step from 391.60 to 340.89 ms. All 384 development predictions and winning scores matched the previous matrix path, which still misses the quality gate.

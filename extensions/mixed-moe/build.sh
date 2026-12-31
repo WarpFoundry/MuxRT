@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 flags=()
+mode=
 # CUDA 13 emits the hardware E2M1 pair conversion for the 120a image.
 # Keep the original target for the separately validated gate experiment.
 arch=${MUXRT_CUDA_ARCH:-sm_120a}
@@ -15,6 +16,7 @@ if [[ ${1:-} == --experimental-matrix ]]; then
     shift
     [[ $arch == sm_120a ]] || { echo "matrix mode requires sm_120a" >&2; exit 2; }
     flags+=(-DMUXRT_EXPERIMENTAL_MATRIX)
+    mode=experimental-matrix
     # Block-scale MMA has no generic compute_120 fallback.
     target=(-gencode arch=compute_120a,code=sm_120a)
     echo "Experimental matrix mode changes rounding and routing ties. Accuracy parity is unverified." >&2
@@ -24,6 +26,7 @@ elif [[ ${1:-} == --experimental-gate-replay ]]; then
     target=(-arch="$arch")
     [[ $arch == sm_120 ]] || { echo 'gate replay requires sm_120' >&2;exit 2; }
     flags+=(-DMUXRT_EXPERIMENTAL_GATE_REPLAY)
+    mode=experimental-gate-replay
     echo 'Experimental BF16 gate replay uses an estimated rounding margin.' >&2
 fi
 [[ $# == 1 || $# == 2 ]] || { echo "expected [--retain-experts | --experimental-matrix | --experimental-gate-replay] PLUGINS [PLAN]" >&2; exit 2; }
@@ -46,4 +49,9 @@ if [[ $# == 2 ]]; then
       end' extensions/mixed-moe/plugin.json >"$dest/plugin.json"
 else
     cp extensions/mixed-moe/plugin.json "$dest/"
+fi
+# Keep the numerical policy separate from the unmodified AxonMill plan.
+if [[ -n $mode ]]; then
+    jq --arg mode "$mode" '.compute_mode=$mode' "$dest/plugin.json" >"$dest/plugin.json.tmp"
+    mv "$dest/plugin.json.tmp" "$dest/plugin.json"
 fi

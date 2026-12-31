@@ -25,6 +25,16 @@ struct Execution {
 
 inline Execution execution(const nlohmann::json& options) {
     using Json=nlohmann::json;
+    // A worker compiled with a different arithmetic policy cannot safely
+    // consume this descriptor, even when the source and plan match.
+#if defined(MUXRT_EXPERIMENTAL_MATRIX)
+    if (options.value("compute_mode",Json{})!="experimental-matrix")
+#elif defined(MUXRT_EXPERIMENTAL_GATE_REPLAY)
+    if (options.value("compute_mode",Json{})!="experimental-gate-replay")
+#else
+    if (options.contains("compute_mode"))
+#endif
+        throw std::invalid_argument("worker compute mode mismatch");
     auto n=options.value("context_tokens",Json(2048u));
     if (!n.is_number_unsigned() || n<1 || n>2048 || options.value("max_sessions",Json(1))!=1)
         throw std::invalid_argument("expected a single session and context 1..2048");

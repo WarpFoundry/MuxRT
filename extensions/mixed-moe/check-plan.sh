@@ -5,6 +5,18 @@ dir=$1/mixed-moe
 plan=$dir/plugin.json
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
+# A valid plan with an absent, foreign or malformed arithmetic policy must
+# fail before loading weights. Default builds intentionally omit the field.
+for change in 'del(.compute_mode)' '.compute_mode="experimental-matrix"' \
+    '.compute_mode="experimental-gate-replay"' '.compute_mode=null' '.compute_mode=123'; do
+    jq "$change" "$plan" >"$tmp/other"
+    if jq -e --slurpfile src "$plan" '.==$src[0]' "$tmp/other" >/dev/null; then continue; fi
+    if "$dir/worker" --inspect "$2" "$tmp/other" >"$tmp/out" 2>"$tmp/log"; then
+        echo "accepted mismatched compute mode $change" >&2
+        exit 1
+    fi
+    grep -Fq 'worker compute mode mismatch' "$tmp/log"
+done
 for change in '.execution.graph[0][1]="unknown"' '.execution.allocation.expert_slots=0' \
     '.execution.allocation.host_mib-=1' '.execution.allocation.host_expert_slots=10241' \
     '.execution.allocation.input_cache_bytes=0' '.execution.allocation.input_cache_bytes=-1' \

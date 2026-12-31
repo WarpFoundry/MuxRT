@@ -16,3 +16,19 @@ The regression uses CUDA 13, the original nine Qwen4 FP4-Local shards, the match
 Long prefill uses block-scaled MXFP8 and BF16 matrix instructions. Expert groups reuse decoded FP4 fragments for up to 32 jobs. The worker requires BF16 expert activations. It favors larger expert IDs on BF16 ties and rounds the routed activation and weighted output differently from the default build. This also affects decode. The checkpoint, packed weights and stored scales stay unchanged.
 
 The prototype answered 249 of 384 development questions correctly. Six misses were correct in both Flare runs. Reproducing these outputs only checks implementation consistency. The accuracy and paired performance gates remain open.
+
+## Installed arithmetic policy
+
+The build writes `compute_mode` next to the execution plan in the plugin descriptor. The default worker uses the original untagged descriptor. Matrix and gate replay workers require `experimental-matrix` and `experimental-gate-replay`, respectively. Rebuild the worker and descriptor together when updating an older experimental installation. A mismatched descriptor fails inspection and startup. The offline plan and checkpoint do not change.
+
+For the matrix build above, use a new deployment directory and the same CUDA device for all checks.
+
+```sh
+export MUXRT_MODEL_PLUGINS="$PWD/matrix-plugins" MUXRT_LOCAL_STORAGE=reference
+"$HOST" import "$MODEL" "$DEPLOY" --context-tokens 2048 --max-sessions 1
+bash extensions/mixed-moe/check-lengths.sh "$HOST" "$DEPLOY"
+bash extensions/mixed-moe/check-cancel.sh "$HOST" "$DEPLOY"
+bash replays/benchmarks/decoder_panel/check-resume.sh "$HOST" "$DEPLOY" --scores
+```
+
+Length and cancellation checks with this mode require the pinned preload plan. They use the [earlier matrix service](../../../replays/evidence/graph-checkpoint/qwen4-fp4-local/mixer-schedule/) for the three fixed warmup prompts. The resume check independently compares uninterrupted output and scored continuations from the installed worker.

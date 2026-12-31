@@ -21,6 +21,9 @@ verify
 bash "$mm/build.sh" --experimental-matrix "$g/plugins" "$e/pinned-preload/plan.json"
 bash "$mm/check-plan.sh" "$g/plugins" "$q"
 cp "$g/plugins/mixed-moe/plugin.json" "$g/plugin.json"
+jq -e '.compute_mode=="experimental-matrix"' "$g/plugin.json" >/dev/null
+mkdir "$g/frozen"
+jq 'del(.compute_mode)' "$g/plugin.json" >"$g/frozen/plugin.json"
 jq '.execution.routing.prefill_activation="nvfp4_except_last_layer"' "$g/plugin.json" >"$g/a4.json"
 if "$g/plugins/mixed-moe/worker" --inspect "$q" "$g/a4.json" >"$g/a4.out" 2>"$g/a4.err"; then
     echo "matrix worker accepted an A4 plan" >&2
@@ -29,7 +32,7 @@ fi
 grep -Fq "matrix mode requires BF16 expert activations" "$g/a4.err"
 jq -ec '.rows[]|{input_ids:.tokens,max_new_tokens:1,step:512}' "$panel" >"$g/input"
 gzip -dc "$e/input-cache/inputs1.jsonl.gz" |jq -c '{input_ids:.prompt,max_new_tokens:16,step:512}' >"$g/speed"
-(cd "$g";sha256sum input plugin.json speed)|cmp - "$e/joint-tiles/inputs.sha256"
+(cd "$g";sha256sum input; (cd frozen; sha256sum plugin.json); sha256sum speed)|cmp - "$e/joint-tiles/inputs.sha256"
 "${CUDA_HOME:-/usr/local/cuda}/bin/nvcc" -DMUXRT_EXPERIMENTAL_MATRIX -std=c++17 -O3 \
     --default-stream per-thread -gencode arch=compute_120a,code=sm_120a \
     -Isrc/platform/native/include -Isrc/plugins/devices/cuda/native/include \

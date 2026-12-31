@@ -1,0 +1,16 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -972,6 +972,13 @@
+             auto p=scratch.values.data();
+             for (unsigned start=0;start<rows;) {
+                 unsigned n=projection_span(rows-start,grid_rows);
++#ifdef MUXRT_EXPERIMENTAL_MATRIX
++                if (n>=128 && hidden_==2048) {
++                    matrix<2048,1>(router_,x+size_t(start)*hidden_,p+size_t(start)*count_,n);
++                    fanout<Encoding::BF16>(x+size_t(start)*hidden_,nullptr,n,
++                        {{shared_gate_,p+size_t(rows)*count_+start}});
++                } else
++#endif
+                 fanout<Encoding::BF16>(x+size_t(start)*hidden_,nullptr,n,
+                     {{router_,p+size_t(start)*count_},{shared_gate_,p+size_t(rows)*count_+start}});
+                 start+=n;

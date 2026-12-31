@@ -1,0 +1,307 @@
+{
+  "requests": 96,
+  "submissions": 353240,
+  "groups": [
+    {
+      "tokens": 256,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 2,
+      "vectors": 2,
+      "winners": 1,
+      "distinct_counts": 2,
+      "distinct_sets": 2,
+      "first_count_change": 7,
+      "first_set_change": 7,
+      "first_layer": [
+        199
+      ],
+      "equal_count_changed_set": [
+        8,
+        16,
+        18,
+        20,
+        24,
+        38,
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 256,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 2,
+      "vectors": 2,
+      "winners": 1,
+      "distinct_counts": 2,
+      "distinct_sets": 2,
+      "first_count_change": 5,
+      "first_set_change": 5,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [
+        22,
+        25,
+        38,
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 257,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 6,
+      "first_set_change": 6,
+      "first_layer": [
+        199
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 257,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 3,
+      "first_set_change": 3,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 512,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 5,
+      "first_set_change": 5,
+      "first_layer": [
+        205
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 512,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          2,
+          2397
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 3,
+      "first_set_change": 3,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 129,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          8,
+          2121
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 15,
+      "first_set_change": 15,
+      "first_layer": [
+        186
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 129,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          8,
+          2121
+        ]
+      ],
+      "requests": 12,
+      "vectors": 12,
+      "winners": 1,
+      "distinct_counts": 12,
+      "distinct_sets": 12,
+      "first_count_change": 3,
+      "first_set_change": 3,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 256,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          8,
+          2121
+        ]
+      ],
+      "requests": 7,
+      "vectors": 7,
+      "winners": 1,
+      "distinct_counts": 7,
+      "distinct_sets": 7,
+      "first_count_change": 3,
+      "first_set_change": 3,
+      "first_layer": [
+        199
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 256,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          8,
+          2121
+        ]
+      ],
+      "requests": 7,
+      "vectors": 7,
+      "winners": 1,
+      "distinct_counts": 7,
+      "distinct_sets": 7,
+      "first_count_change": 3,
+      "first_set_change": 3,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [
+        39
+      ],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 256,
+      "kind": "cycle",
+      "graph_nodes": [
+        [
+          11,
+          2043
+        ],
+        [
+          11,
+          2043
+        ]
+      ],
+      "requests": 3,
+      "vectors": 1,
+      "winners": 1,
+      "distinct_counts": 1,
+      "distinct_sets": 1,
+      "first_count_change": null,
+      "first_set_change": null,
+      "first_layer": [
+        186
+      ],
+      "equal_count_changed_set": [],
+      "same_set_different_scores": 0
+    },
+    {
+      "tokens": 256,
+      "kind": "flat",
+      "graph_nodes": [
+        [
+          11,
+          2043
+        ],
+        [
+          11,
+          2043
+        ]
+      ],
+      "requests": 3,
+      "vectors": 1,
+      "winners": 1,
+      "distinct_counts": 1,
+      "distinct_sets": 1,
+      "first_count_change": null,
+      "first_set_change": null,
+      "first_layer": [
+        16
+      ],
+      "equal_count_changed_set": [],
+      "same_set_different_scores": 0
+    }
+  ]
+}

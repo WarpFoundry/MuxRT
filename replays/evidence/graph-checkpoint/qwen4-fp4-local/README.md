@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Matched transfer sets](transfer-sets/) distinguish equal transfer counts from equal source slots. Two 256-token prompts retained byte-identical MuxRT scores across one or two grants.
+
 [Layer transfer tracing](layer-traffic/) found different Flare scores at the minimum device pool. One terminal graph showed different transfer counts by layer 1, before the first full attention layer.
 
 [Shared projection dispatch](fanout-span/) reduced the 512-token native first step from 606.55 to 599.62 ms on changing prompts. All 1,080 vocabulary rows matched the control.

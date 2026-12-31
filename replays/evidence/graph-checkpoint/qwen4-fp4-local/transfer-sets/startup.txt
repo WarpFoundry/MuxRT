@@ -1,0 +1,6 @@
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  11.4s
+[    OK    ] Prepare async transfers.  1 channel · 0.21 GiB VRAM pool · 16.88 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.0s
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  12.0s
+[    OK    ] Prepare async transfers.  1 channel · 0.21 GiB VRAM pool · 16.88 GiB RAM pool · 16.88 GiB extents (RAM offload)  6.4s

@@ -471,7 +471,34 @@ static void check_read_queue(const Layout& layout) {
         throw std::runtime_error("incorrect recovery after read failure");
 }
 
+static void check_route_queues() {
+    RouteQueues work;
+    work.reset(256,4096);
+    auto* queues=work.queues.data();
+    auto* links=work.next.data();
+    for (unsigned n : {4096u,8u,1024u,4096u}) {
+        work.reset(256,n);
+        if (queues!=work.queues.data() || links!=work.next.data())
+            throw std::runtime_error("route buffers grew on a smaller grant");
+        std::vector<std::vector<size_t>> expected(256);
+        for (unsigned slot=0;slot<n;++slot) {
+            unsigned id=slot%3 ? 255 : (slot*17)%256;
+            work.append(id,slot);
+            expected[id].push_back(slot);
+        }
+        for (unsigned id=0;id<256;++id) {
+            auto slot=work.queues[id].first;
+            for (auto wanted : expected[id]) {
+                if (slot!=wanted) throw std::runtime_error("route queue order");
+                slot=work.next[slot];
+            }
+            if (slot!=RouteQueues::end) throw std::runtime_error("stale route");
+        }
+    }
+}
+
 int main(int argc,char** argv) try {
+    check_route_queues();
     if (argc!=3) throw std::invalid_argument("expected CHECKPOINT LAYOUT");
     const Layout layout(argv[1],argv[2]);
     check_scatter(layout,fs::path(argv[1])/"config.json");

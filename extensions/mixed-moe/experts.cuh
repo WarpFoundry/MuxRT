@@ -622,8 +622,34 @@ __global__ void reduce_routes(const float* values,const float* weights,float* ou
     out[row*hidden+j]=fmaf(weights[size_t(gridDim.y)*k+row],out[row*hidden+j],sum);
 }
 
+// Each routed slot belongs to exactly one expert. Link slots in insertion
+// order so the worker can reuse one host allocation across layers without
+// reserving the maximum prompt length separately for every expert.
+struct RouteQueues {
+    static constexpr size_t end=SIZE_MAX;
+    struct Queue { size_t first=end,last=end; };
+    std::vector<Queue> queues;
+    std::vector<size_t> next;
+
+    void reset(unsigned experts,size_t slots) {
+        queues.assign(experts,Queue{});
+        next.resize(slots);
+    }
+    void append(unsigned id,size_t slot) {
+        auto& q=queues[id];
+        if (q.first==end) q.first=slot;
+        else next[q.last]=slot;
+        next[slot]=end;
+        q.last=slot;
+    }
+    bool empty(unsigned id) const { return queues[id].first==end; }
+};
+
 // Caller owns one reusable prefill workspace, shared across layers.
 struct RoutedRows {
+    RouteQueues routes;
+    std::vector<float> host_weights;
+    std::vector<unsigned> host_winners;
     const unsigned capacity, hidden, k;
     const unsigned width;
     Buffer<float> values, weights, pair, rounded;
@@ -906,12 +932,14 @@ public:
             scratch.width!=cache_.width() || rows>65535)
             throw std::invalid_argument("incompatible routed workspace");
         const bool single=rows==1 && k_<=ExpertWave::limit && count_<=256 && count_+1<=size_t(hidden_)*k_;
-        std::vector<std::vector<size_t>> work(single ? 0 : count_);
+        auto& work=scratch.routes;
+        if (!single) work.reset(count_,size_t(rows)*k_);
         std::pair<unsigned,unsigned> order[ExpertWave::limit];
-        std::vector<float> weights(size_t(rows)*(k_+1));
+        auto& weights=scratch.host_weights;
+        weights.resize(size_t(rows)*(k_+1));
         auto gains=weights.data()+size_t(rows)*k_;
         // Reuse the unfilled output slots for the two score matrices.
-        std::vector<unsigned> winners;
+        auto& winners=scratch.host_winners;
         if (count_<=256 && count_+1<=size_t(hidden_)*k_) {
             winners.resize(weights.size());
             auto p=scratch.values.data();
@@ -924,14 +952,14 @@ public:
             rank_rows<<<rows,32>>>(p,scratch.weights.data(),count_,k_);
             checked(cudaGetLastError());
             checked(cudaMemcpy(winners.data(),scratch.weights.data(),winners.size()*sizeof(unsigned),cudaMemcpyDeviceToHost));
-        }
+        } else winners.clear();
         shared_rows(x,out,rows,scratch);
         size_t slot_index=0;
         for (size_t i=0;i<rows;++i) {
             if (winners.empty()) {
                 for (auto r : route(x+i*hidden_,gains[i])) {
                     observe(r.expert);
-                    work[r.expert].push_back(slot_index);
+                    work.append(r.expert,slot_index);
                     weights[slot_index++]=r.probability;
                 }
                 continue;
@@ -946,7 +974,7 @@ public:
                 unsigned id=0xffff-(keys[rank]&0xffff);
                 observe(id);
                 if (single) order[rank]={id,rank};
-                else work[id].push_back(slot_index);
+                else work.append(id,slot_index);
                 weights[slot_index++]=p;
                 total+=p;
             }
@@ -981,7 +1009,7 @@ public:
                 ids[lane]=count_;
                 while (next<count_) {
                     unsigned id=next++;
-                    if (work[id].empty()) continue;
+                    if (work.empty(id)) continue;
                     if (cache_.prepare(reads[lane],lane,prefix_+"experts."+std::to_string(id)+".")) {
                         ids[lane]=id;
                         return;
@@ -994,7 +1022,7 @@ public:
             }
             for (unsigned j=0;j<(single ? k_ : count_);++j) {
                 unsigned id=single ? order[j].first : j;
-                if (!single && work[id].empty()) continue;
+                if (!single && work.empty(id)) continue;
                 // Each outstanding job can pin at most one LRU entry. A new
                 // acquisition can only evict the least recently used entry.
                 if (!retain && pending>=cache_.replaceable()) flush();
@@ -1014,7 +1042,7 @@ public:
                     wave.jobs[pending++]={expert,0,order[j].second};
                     continue;
                 }
-                for (auto slot : work[id]) {
+                for (size_t slot=work.queues[id].first;slot!=RouteQueues::end;slot=work.next[slot]) {
                     wave.jobs[pending++]={expert,slot/k_,slot};
                     if (pending==Batch::limit) flush();
                 }

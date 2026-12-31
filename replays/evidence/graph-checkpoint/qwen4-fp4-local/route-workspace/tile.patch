@@ -1,0 +1,23 @@
+--- a/experts.cuh
++++ b/experts.cuh
+@@ -520 +520,4 @@
+-    unsigned row=(blockIdx.x*warps_per_block+threadIdx.x/32)*2;
++    unsigned block=blockIdx.x;
++    if constexpr (N==SlabWave::limit && iterations>1)
++        block+=gridDim.x*(down ? blockIdx.z : blockIdx.z/2);
++    unsigned row=(block*warps_per_block+threadIdx.x/32)*2;
+@@ -581 +584,2 @@
+-    auto p=down ? e.down : (blockIdx.z ? e.up : e.gate);
++    const unsigned plane=down ? 0 : (blockIdx.z&1);
++    auto p=down ? e.down : (plane ? e.up : e.gate);
+@@ -590 +594 @@
+-    unsigned index=blockIdx.z*count+start;
++    unsigned index=plane*count+start;
+@@ -665,0 +670,7 @@
++                if constexpr (N==SlabWave::limit) {
++                    // Interleave channel tiles across consecutive groups so nearby
++                    // blocks can reuse packed weights for the same expert.
++                    constexpr unsigned tile=4;
++                    grid.z*=grid.x/tile;
++                    grid.x=tile;
++                }

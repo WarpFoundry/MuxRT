@@ -1,6 +1,6 @@
 // Compare packed cache writes with a scalar E4M3 reference. Then compare
 // attention reads against the same code points expanded to BF16.
-#include "sequence.cuh"
+#include "hybrid.cuh"
 #include <cstring>
 #include <type_traits>
 #include <iostream>
@@ -139,7 +139,7 @@ static void check_delta() {
     fill(tiled,matrix);
     checked(cudaMemcpy(serial.data(),tiled.data(),matrix*sizeof(float),cudaMemcpyDeviceToDevice));
     fill(params,192);
-    for (unsigned rows:{grid_rows,64u,32u,16u,8u,7u,6u,5u,4u,3u,2u,1u}) {
+    for (unsigned rows:{grid_rows,256u,128u,64u,32u,16u,8u,7u,6u,5u,4u,3u,2u,1u}) {
         fill(qkv,8192*rows);
         fill(z,4096*rows);
         fill(rates,32*rows);
@@ -157,7 +157,58 @@ static void check_delta() {
     }
 }
 
+// Check all simultaneously live views at the maximum span of each grant.
+// Widths below count floats, including for the packed BF16 views.
+static void check_workspace() {
+    auto slab=std::make_unique<float[]>(512*16384);
+    auto updates=std::make_unique<float[]>(512*2048);
+    for (unsigned n=1;n<=512;++n) {
+        Work w(slab.get(),updates.get(),n);
+        if (w.capacity!=n) throw std::runtime_error("short prefill span");
+        using Span=std::pair<const void*,size_t>;
+        auto stage=[&](std::initializer_list<Span> views) {
+            auto address=[](const void* ptr) { return reinterpret_cast<uintptr_t>(ptr); };
+            auto end=[&](Span s) { return address(s.first)+s.second*n*sizeof(float); };
+            for (auto i=views.begin();i!=views.end();++i) {
+                auto begin=address(i->first);
+                auto fits=[&](float* base,size_t width) {
+                    return address(base)<=begin && end(*i)<=address(base+width*n);
+                };
+                if (!fits(slab.get(),16384) && !fits(updates.get(),2048))
+                    throw std::runtime_error("prefill view out of bounds");
+                for (auto j=views.begin();j<i;++j)
+                    if (begin<end(*j) && address(j->first)<end(*i))
+                        throw std::runtime_error("overlapping live prefill views");
+            }
+        };
+        Span mixed{w.mixed,1024}, gains{w.gains,4}, norm{w.norm,4096};
+        Span temp{w.temp,4096}, gated{w.gated,4096}, first{w.first,8192};
+        Span scratch{w.scratch,2048}, context{w.context,2048}, recurrent{w.recurrent,2048};
+        // Sparse lookup and convolution
+        stage({mixed,scratch});
+        stage({mixed,first,{w.second,2048}});
+        stage({first,temp,{w.second,2048}});
+        stage({temp,norm,gated,{w.second,2048}});
+        // Mixer and injection
+        stage({norm,{w.first,256},{w.bottleneck,128},gains});
+        stage({norm,{w.bottleneck,128},{w.second,8192},mixed,gains});
+        // Linear attention
+        Span z{w.second,4096}, rates{w.third,64};
+        stage({mixed,gains,scratch,first,z,rates});
+        stage({first,temp,z,rates,gains});
+        stage({gated,temp,z,rates,gains});
+        stage({gated,z,rates,gains,recurrent});
+        // Full attention and the two output projections
+        stage({mixed,gains,scratch,first,{w.second,512},{w.third,512}});
+        stage({first,temp,{w.second,512},{w.third,512},gains});
+        stage({first,temp,context,gains});
+        for (auto input : {context,recurrent})
+            stage({input,{w.scratch,4096},{w.result,2048},gains});
+    }
+}
+
 int main() try {
+    check_workspace();
     check_delta();
     check_conv<1>();
     check_conv<3>();

@@ -3,37 +3,38 @@
 #include "lookup.hpp"
 
 namespace mixed_moe {
-// Attention and expert dispatch alternate on one stream. Before routing,
-// borrow the unused expert output slab for several independent tiles.
-// Small grants retain the original single-tile allocation.
+// Attention and expert dispatch alternate on one stream. The expert
+// outputs and updates are dead until the entire layer has been routed.
 struct Work {
-    static constexpr unsigned row_floats=3*8192/2+2048/2+4096/2+4*8192+2048+4;
     const unsigned capacity;
-    std::unique_ptr<Buffer<float>> fallback;
-    B *norm,*mixed,*temp,*gated,*context;
+    B *norm,*mixed,*temp,*gated,*context,*bottleneck,*recurrent;
     float *first,*second,*third,*scratch,*result,*gains;
-    Work(float* slab,size_t floats)
-        : capacity(std::max(tile_rows,grid_capacity(floats/row_floats))) {
-        if (floats<size_t(capacity)*row_floats) {
-            fallback=std::make_unique<Buffer<float>>(capacity*row_floats);
-            slab=fallback->data();
-        }
+    Work(float* slab,float* updates,unsigned rows)
+        : capacity(std::min(rows,grid_rows)) {
         static_assert(2*sizeof(B)==sizeof(float));
-        unsigned remaining=row_floats;
-        auto take=[&](unsigned width) {
-            if (width>remaining) throw std::logic_error("attention workspace overflow");
-            remaining-=width;
-            auto start=slab;
-            slab+=capacity*width;
-            return start;
-        };
-        norm=reinterpret_cast<B*>(take(8192/2));
-        mixed=reinterpret_cast<B*>(take(2048/2));
-        temp=reinterpret_cast<B*>(take(8192/2));
-        gated=reinterpret_cast<B*>(take(8192/2));
-        context=reinterpret_cast<B*>(take(4096/2));
-        first=take(8192); second=take(8192); third=take(8192);
-        scratch=take(8192); result=take(2048); gains=take(4);
+        // Two 8192-float banks per token in the routed output slab.
+        first=slab;
+        second=slab+8192*capacity;
+        // The mixer consumes a narrow down projection and a full up
+        // projection. Norm stays live through the final merge.
+        bottleneck=reinterpret_cast<B*>(first+256*capacity);
+        norm=reinterpret_cast<B*>(first+4096*capacity);
+        // Attention consumes QKV before writing its result. Convolution
+        // reuses the first bank after the cast. Full attention needs Q
+        // until the end, so its context follows K in the second bank.
+        gated=reinterpret_cast<B*>(first);
+        recurrent=norm;
+        context=reinterpret_cast<B*>(second+1024*capacity);
+        result=first;
+        // Input rounding finishes before the cast and query rotation.
+        // Their output is dead before the final rounding pass.
+        scratch=second+4096*capacity;
+        temp=reinterpret_cast<B*>(scratch);
+        // 1024 floats of BF16 input, 512 floats of V (or rates and
+        // biases) and four injection gains fit in the update buffer.
+        mixed=reinterpret_cast<B*>(updates);
+        third=updates+1024*capacity;
+        gains=updates+1536*capacity;
     }
 };
 struct Loader {
@@ -64,8 +65,8 @@ struct Mixer {
             fanout<Encoding::BF16>(w.norm,nullptr,rows,
                 {{gate,gains ? gains : w.gains},{down,w.first}});
         else tile_project<Encoding::BF16>(down,w.norm,w.first,nullptr,rows);
-        shrink_gate<<<rows,256>>>(w.first,w.temp,4);
-        tile_project<Encoding::BF16>(up,w.temp,w.second,nullptr,rows);
+        shrink_gate<<<rows,256>>>(w.first,w.bottleneck,4);
+        tile_project<Encoding::BF16>(up,w.bottleneck,w.second,nullptr,rows);
         merge_groups<<<dim3(8,rows),256>>>(w.norm,w.second,mixed ? mixed : w.mixed,2048,4);
     }
 };
@@ -95,8 +96,8 @@ struct Delta {
         cast_bf<<<32*rows,256>>>(w.first,w.temp);
         causal_conv<1><<<32,256>>>(state.taps.data(),conv,w.temp,w.gated,pos,8192,rows);
         delta_span<<<32,128>>>(state.matrix.data(),w.gated,rates,biases,rate,bias,norm,
-                              w.second,w.context,rows);
-        tile_project<Encoding::MXFP8>(out,w.context,w.result,w.scratch,rows);
+                              w.second,w.recurrent,rows);
+        tile_project<Encoding::MXFP8>(out,w.recurrent,w.result,w.scratch,rows);
     }
 };
 struct KV {

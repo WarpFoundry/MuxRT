@@ -30,13 +30,14 @@ class TextDecoder {
     std::vector<uint8_t> staging_;
     Upload resident_;
     RoutedRows routed_{chunk,2048,8,512};
-    Work work_{routed_.values.data(),size_t(chunk)*routed_.hidden*routed_.k};
+    Buffer<float> updates_{chunk*2048};
+    Work work_{routed_.values.data(),updates_.data(),chunk};
     std::deque<TextLayer> layers_;
     std::unique_ptr<PLE> ple_;
     std::unique_ptr<Mixer> final_;
     Projection head_{};
     Buffer<B> residual_{chunk*8192}, inputs_{chunk*2048};
-    Buffer<float> gains_{chunk*4}, updates_{chunk*2048}, logits_{248320};
+    Buffer<float> gains_{chunk*4}, logits_{248320};
 public:
     // KV precision is a session property. Check source scales before opt-in.
     static void validate_kv(const Layout& layout,const Json& config) {

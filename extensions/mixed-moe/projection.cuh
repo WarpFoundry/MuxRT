@@ -312,7 +312,7 @@ __global__ void matvec(Projection p, const __nv_bfloat16* in, const float* round
 // Reuse each decoded weight across a full tile. Keep the original
 // per-token FMA and warp reduction order, including on a short tail.
 constexpr unsigned tile_rows=8;
-constexpr unsigned grid_rows=128;
+constexpr unsigned grid_rows=512;
 inline unsigned grid_capacity(size_t available) {
     return unsigned(std::min<size_t>(grid_rows,available))/tile_rows*tile_rows;
 }

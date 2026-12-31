@@ -567,6 +567,16 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
     if (rows>=tile_rows) {
         if (blocks) joint_tile<kind,false><<<dim3(blocks,rows/tile_rows),128>>>(group,in,scratch);
         if (wide) {
+            // Reuse decoded weights across two full tiles on long aligned
+            // spans. All targets still share one activation rounding pass.
+            constexpr unsigned stride=kind==Encoding::MXFP8 ? 2048 : 8192;
+            constexpr unsigned batch=2*tile_rows;
+            if (threads==64 && cols==stride && rows>=128 && rows%batch==0) {
+                for (auto t:targets) if (wide_tile(t.p))
+                    channel_tile<kind,4,batch,stride><<<dim3(t.p.rows/4,rows/batch),64>>>(t.p,in,scratch,t.out);
+                checked(cudaGetLastError());
+                return;
+            }
             dim3 grid(wide,rows/tile_rows);
             if (threads==64 && cols==2048)
                 joint_tile<kind,true,N,2048><<<grid,64>>>(group,in,scratch);

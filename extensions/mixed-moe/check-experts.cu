@@ -181,7 +181,7 @@ static void check_quad(unsigned cols,unsigned offset) {
         Vec separate(grid_rows*2*(m+3)),joint(separate.size());
         // Independent launches are the oracle for the second grid axis.
         // Narrow targets and wide targets have different output strides.
-        for (unsigned n : {2*tile_rows,3*tile_rows,4*tile_rows,6*tile_rows,128u,256u,grid_rows}) {
+        for (unsigned n : {2*tile_rows,3*tile_rows,4*tile_rows,6*tile_rows,112u,128u,136u,256u,grid_rows}) {
             auto first=outputs.data();
             auto next=first+3*n;
             const auto size=size_t(n)*(m+3)*sizeof(float);
@@ -230,7 +230,7 @@ static void check_quad(unsigned cols,unsigned offset) {
                     throw std::runtime_error("mixed alignment changed joint output");
             }
         }
-        for (unsigned n=1;n<=tile_rows;++n) {
+        for (unsigned n : {1u,2u,3u,4u,5u,6u,7u,tile_rows,128u,136u}) {
             auto first=outputs.data();
             auto next=first+3*n;
             auto second=next+m*n;

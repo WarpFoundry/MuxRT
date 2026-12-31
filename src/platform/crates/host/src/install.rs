@@ -292,7 +292,7 @@ fn install_release(plan: &Plan, root: &Path, enabled: bool) -> Result<()> {
         let objects = cache.join("objects");
         fs::create_dir_all(&objects)?;
         let stage = tempfile::tempdir_in(&cache)?;
-        for (path, obj) in &plan.release {
+        for path in plan.release.keys() {
             ensure!(
                 !path.as_os_str().is_empty()
                     && path.components().all(|c| matches!(c, Component::Normal(_)))
@@ -302,15 +302,12 @@ fn install_release(plan: &Plan, root: &Path, enabled: bool) -> Result<()> {
                         .any(|parent| plan.release.contains_key(parent)),
                 "invalid artifact path"
             );
+        }
+        refs.verify(plan)?;
+        for (path, obj) in &plan.release {
             let dest = stage.path().join(path);
             fs::create_dir_all(dest.parent().context("missing parent")?)?;
             if let Some(source) = refs.source(path) {
-                let digest = copy_digest(fs::File::open(source)?, &mut io::sink())?;
-                ensure!(
-                    digest == obj.sha256,
-                    "artifact digest mismatch: {}",
-                    path.display()
-                );
                 std::os::unix::fs::symlink(source, dest)?;
             } else {
                 fs::hard_link(fetch(root, &objects, obj)?, dest)?;
@@ -394,11 +391,13 @@ mod tests {
         use contracts::ReleaseAvailability::*;
         let root = tempfile::tempdir()?;
         let path = root.path();
+        // Each invocation must start cold even with an explicit shared MUXRT_CACHE.
+        let payload = |id: &str| path.join(id).into_os_string().into_encoded_bytes();
         let plan = |id: &str| {
             json!({
                 "id":id, "model":"m", "tasks":[], "plugin":"w", "compute":["cpu:0"],
                 "resident_mib":{}, "session_mib":{}, "work_mib":{},
-                "release":{"input":{"source":id,"sha256":format!("{:x}",Sha256::digest(id.as_bytes()))}}
+                "release":{"input":{"source":id,"sha256":format!("{:x}",Sha256::digest(payload(id)))}}
             })
         };
         let mut catalog: contracts::Catalog = serde_json::from_value(json!({
@@ -406,7 +405,7 @@ mod tests {
             "plans":[plan("one"),plan("two"),plan("external")]
         }))?;
         catalog.plans[2].release.clear();
-        fs::write(path.join("one"), "one")?;
+        fs::write(path.join("one"), payload("one"))?;
         fs::write(path.join("two"), "invalid")?;
         let first = ReleaseProbe::new(&catalog.plans[0], path)?;
         let second = ReleaseProbe::new(&catalog.plans[1], path)?;
@@ -420,7 +419,7 @@ mod tests {
         fs::remove_file(path.join("one"))?;
         assert!(prepare_catalog_releases(&catalog, path, &[]).is_err());
         assert_eq!((first.sample(), second.sample()), (Installed, Local));
-        fs::write(path.join("two"), "two")?;
+        fs::write(path.join("two"), payload("two"))?;
         let all = prepare_catalog_releases(&catalog, path, &[])?;
         assert_eq!(all[0].before, Installed);
         assert_eq!(all[1].after, Installed);

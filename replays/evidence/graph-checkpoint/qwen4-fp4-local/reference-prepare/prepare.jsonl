@@ -1,0 +1,4 @@
+{"plan":"Qwen4-35B-A3B-FP4-Local@469b19adf07ff0722df0b89e8eabbc45442d51b3a9f4d11756abe071bcf40df9@cuda:GPU-0","before":"local","after":"installed","arm":"control1","ns":65852015034}
+{"plan":"Qwen4-35B-A3B-FP4-Local@469b19adf07ff0722df0b89e8eabbc45442d51b3a9f4d11756abe071bcf40df9@cuda:GPU-0","before":"local","after":"installed","arm":"parallel1","ns":24992646509}
+{"plan":"Qwen4-35B-A3B-FP4-Local@469b19adf07ff0722df0b89e8eabbc45442d51b3a9f4d11756abe071bcf40df9@cuda:GPU-0","before":"local","after":"installed","arm":"parallel2","ns":27184032583}
+{"plan":"Qwen4-35B-A3B-FP4-Local@469b19adf07ff0722df0b89e8eabbc45442d51b3a9f4d11756abe071bcf40df9@cuda:GPU-0","before":"local","after":"installed","arm":"control2","ns":51774423817}

@@ -49,6 +49,46 @@ impl Stamp {
 pub(super) struct References(BTreeMap<PathBuf, (PathBuf, Stamp)>);
 
 impl References {
+    // Hash only the captured local data, with the same reader bound as the
+    // package snapshot. No links are published until every shard matches.
+    pub(super) fn verify(&self, plan: &Plan) -> Result<()> {
+        if self.empty() {
+            return Ok(());
+        }
+        let verify = |role: &Path, path: &Path| -> Result<()> {
+            let digest = super::copy_digest(fs::File::open(path)?, &mut io::sink())?;
+            ensure!(
+                digest == plan.release[role].sha256,
+                "artifact digest mismatch: {}",
+                role.display()
+            );
+            Ok(())
+        };
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        let shards: Vec<_> = self.0.iter().collect();
+        for batch in shards.chunks(workers) {
+            if let [(role, (path, _))] = batch {
+                verify(role, path)?;
+                continue;
+            }
+            std::thread::scope(|scope| -> Result<()> {
+                let mut jobs = Vec::new();
+                for &(role, (path, _)) in batch {
+                    jobs.push(
+                        std::thread::Builder::new()
+                            .spawn_scoped(scope, move || verify(role, path))?,
+                    );
+                }
+                for job in jobs {
+                    job.join()
+                        .map_err(|_| anyhow::anyhow!("reference verification panicked"))??;
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     pub(super) fn capture(plan: &Plan, root: &Path, enabled: bool) -> Result<Self> {
         let mut result = Self::default();
         if enabled {

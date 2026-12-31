@@ -1,0 +1,45 @@
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  11.4s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Plan cache.  per GPU: 4.83 GiB loaded · 0.13 GiB cache budget · KV target 2048 tokens · 32 KV pages · 0 shared snapshot slots  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.29 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.2s
+Scheduler graph costs restored: 6
+[    OK    ] Startup complete.  22.6s
+[    OK    ] Shut down server.  0.8s
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  11.6s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Plan cache.  per GPU: 4.83 GiB loaded · 0.13 GiB cache budget · KV target 2048 tokens · 32 KV pages · 0 shared snapshot slots  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.29 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.2s
+Scheduler graph costs restored: 6
+[    OK    ] Startup complete.  23.7s
+[    OK    ] Shut down server.  0.7s
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  12.6s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Plan cache.  per GPU: 4.83 GiB loaded · 0.13 GiB cache budget · KV target 2048 tokens · 32 KV pages · 0 shared snapshot slots  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.29 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.1s
+Scheduler graph costs restored: 6
+[    OK    ] Startup complete.  24.7s
+[    OK    ] Shut down server.  0.7s
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  12.0s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Plan cache.  per GPU: 4.83 GiB loaded · 0.13 GiB cache budget · KV target 2048 tokens · 32 KV pages · 0 shared snapshot slots  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.29 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.1s
+Scheduler graph costs restored: 6
+[    OK    ] Startup complete.  24.0s
+[    OK    ] Shut down server.  0.8s
+[    OK    ] Verify core.  3 signatures  0.0s
+[    OK    ] Verify stored data.  32.0 GiB  12.5s
+[    OK    ] Prepare execution.  concurrency 1 · 10 graphs uploaded  0.1s
+[    OK    ] Prepare embedding tables.  1.2 GiB · disk weights, RAM scales · next RAM table at 9.54 GiB  0.0s
+[    OK    ] Plan cache.  per GPU: 4.83 GiB loaded · 0.13 GiB cache budget · KV target 2048 tokens · 32 KV pages · 0 shared snapshot slots  0.0s
+[    OK    ] Prepare async transfers.  1 channel · 10.02 GiB VRAM pool · 16.29 GiB RAM pool · 16.88 GiB extents (RAM offload)  3.1s
+Scheduler graph costs restored: 6
+[    OK    ] Startup complete.  24.7s
+[    OK    ] Shut down server.  0.8s

@@ -1,0 +1,92 @@
+[
+  {
+    "arm": 0,
+    "round": 0,
+    "engine": "muxrt",
+    "count": 5,
+    "peak_rss": 19806474240,
+    "peak_swap": 0,
+    "peak_vram": 14982053888
+  },
+  {
+    "arm": 1,
+    "round": 0,
+    "engine": "local-flare",
+    "count": 6,
+    "peak_rss": 19482591232,
+    "peak_swap": 0,
+    "peak_vram": 16227762176
+  },
+  {
+    "arm": 2,
+    "round": 1,
+    "engine": "local-flare",
+    "count": 7,
+    "peak_rss": 19450720256,
+    "peak_swap": 0,
+    "peak_vram": 16227762176
+  },
+  {
+    "arm": 3,
+    "round": 1,
+    "engine": "muxrt",
+    "count": 5,
+    "peak_rss": 19806965760,
+    "peak_swap": 0,
+    "peak_vram": 14982053888
+  },
+  {
+    "arm": 4,
+    "round": 2,
+    "engine": "muxrt",
+    "count": 5,
+    "peak_rss": 19805216768,
+    "peak_swap": 0,
+    "peak_vram": 14982053888
+  },
+  {
+    "arm": 5,
+    "round": 2,
+    "engine": "local-flare",
+    "count": 6,
+    "peak_rss": 19376734208,
+    "peak_swap": 0,
+    "peak_vram": 16227762176
+  },
+  {
+    "arm": 6,
+    "round": 3,
+    "engine": "local-flare",
+    "count": 7,
+    "peak_rss": 19343429632,
+    "peak_swap": 0,
+    "peak_vram": 16229859328
+  },
+  {
+    "arm": 7,
+    "round": 3,
+    "engine": "muxrt",
+    "count": 5,
+    "peak_rss": 19807014912,
+    "peak_swap": 0,
+    "peak_vram": 14982053888
+  },
+  {
+    "arm": 8,
+    "round": 4,
+    "engine": "muxrt",
+    "count": 5,
+    "peak_rss": 19810271232,
+    "peak_swap": 0,
+    "peak_vram": 14982053888
+  },
+  {
+    "arm": 9,
+    "round": 4,
+    "engine": "local-flare",
+    "count": 7,
+    "peak_rss": 19268161536,
+    "peak_swap": 0,
+    "peak_vram": 16229859328
+  }
+]

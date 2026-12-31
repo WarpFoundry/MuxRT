@@ -1,0 +1,23 @@
+# Uniform worker vs Flare on GB206
+
+This replay compares the [grouped worker](../matrix-fanout/) at 74e0e9ff with the [verified local Flare 0.7.8 deployment](../gb206-replay/). The original checkpoint, packed formats, expert count, KV format and context are unchanged. The worker remains opt-in. The development run still misses eight questions correct in both Flare passes. The [input reciprocal check](../fused-scales/) still fails on 30,720 stored entries.
+
+## Common 20 GiB host limit
+
+Both services ran under the same host memory limit with swap disabled for the test scope. The GPU was one RTX 5060 Ti with 16 GiB. Each cell gives MuxRT / Flare medians. The service client measured first token and the next 15 intervals in one run. Device spans use separate CUPTI runs. Each run alternated five fresh-process pairs, with two warmups per length before each measured request. The first service alternated by round.
+
+| Prompt tokens | Device prefill ms | Client TTFT ms | Decode tokens/s |
+|---:|---:|---:|---:|
+| 16 | 68.73 / 123.10 | 65.83 / 121.84 | 60.13 / 59.01 |
+| 128 | 129.20 / 179.61 | 126.18 / 171.80 | 61.25 / 57.69 |
+| 512 | 293.88 / 313.70 | 291.43 / 308.35 | 59.01 / 53.32 |
+
+All nine timing medians favored MuxRT within this scope. Flare allocated 16.29 GiB for 16.88 GiB of host extents in the [service run](data/pairs/startup.txt) and 16.05–16.25 GiB in the [device run](data/device/startup.txt). The earlier GB206 run had a 16.88 GiB pool. Memory availability can affect offload work. Treat these as conditional results. Sampled service peaks during measurement were 18.42 / 18.15 GiB RSS and 13.94 / 15.11 GiB VRAM with zero sampled process swap.
+
+At 512 tokens Flare ranged from 39.68 to 80.99 tokens/s and MuxRT from 53.86 to 59.70. Output IDs differed across engines on 12 of 15 timed requests. All MuxRT IDs and log probabilities in both runs matched the installed reference across all warmups and measured prompts.
+
+The [activity breakdown](data/activity.tsv) counts time with any GPU kernel active once, including wait kernels. Other busy time includes recorded copies and memory operations outside that union. Idle time is the remainder of the observed window. It does not identify a specific cause. The 512-token decode window had median kernel coverage of 238.77 ms in MuxRT and 182.47 ms in Flare. Flare had higher median idle time (112.06 vs 23.71 ms). A favorable end-to-end median here does not establish faster device computation.
+
+## Verification
+
+See [reproduction steps](reproduce.md) and the raw [client](data/pairs/report.json) and [device](data/device/prefill.json) reports. Run `bash check.sh /path/to/q4-speed data` to recheck this archive.

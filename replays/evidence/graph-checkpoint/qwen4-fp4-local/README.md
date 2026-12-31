@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Five alternating pairs](fanout-pairs/) favored MuxRT on all three client and device timing buckets under a shared 20 GiB memory limit. The Flare host pool was smaller than its offloaded data. Accuracy and calibration checks remain open.
+
 [Grouped projections](matrix-fanout/) raised installed 512-token decode from 55.34 to 59.16 tokens/s. Device prefill increased to 281.61 ms. Development predictions were unchanged, including eight misses common to both Flare passes. No new paired comparison.
 
 [Uniform matrix reductions](matrix-history/) matched full-history recomputation across 42 requests and 159 positions. Development accuracy was 247/384 with eight common misses. The opt-in worker measured 279.33 ms device prefill and 55.34 tokens/s decode at 512 tokens. No paired release result is available.

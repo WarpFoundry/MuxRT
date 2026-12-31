@@ -2,6 +2,22 @@
 
 This replay compares the [grouped worker](../matrix-fanout/) at 74e0e9ff with the [verified local Flare 0.7.8 deployment](../gb206-replay/). The original checkpoint, packed formats, expert count, KV format and context are unchanged. The worker remains opt-in. The development run still misses eight questions correct in both Flare passes. The [input reciprocal check](../fused-scales/) still fails on 30,720 stored entries.
 
+## Common 22 GiB host limit
+
+**The 512-token timing gate failed with enough host memory for the reference pool.** All ten reference launches allocated the full 16.88 GiB. Compared with Flare, MuxRT took 4.88% longer for device prefill and 2.23% longer for the first token at 512 tokens. The two shorter prompts and all decode medians met the timing thresholds in this run.
+
+| Prompt tokens | Device prefill ms | Client TTFT ms | Decode tokens/s |
+|---:|---:|---:|---:|
+| 16 | 65.43 / 111.23 | 70.19 / 108.63 | 57.43 / 51.30 |
+| 128 | 134.75 / 155.11 | 128.40 / 152.63 | 61.22 / 55.84 |
+| 512 | 290.66 / 277.14 | 289.23 / 282.92 | 54.73 / 43.46 |
+
+Each cell gives MuxRT / Flare. This second series used the same binaries, checkpoint and schedule as the 20 GiB series below. Only the common scope limit was increased. The two series ran consecutively. Startup and system conditions can vary. Some host compilation overlapped the second traced series. Keep the [untraced service report](full/pairs/report.json) separate from the [device report](full/device/prefill.json).
+
+Ten of 15 measured service pairs differed in their continuations. All MuxRT IDs and log probabilities matched the pinned MuxRT service in both runs. Sampled peaks for the measured service intervals were 18.42 / 18.73 GiB RSS and 13.94 / 15.11 GiB VRAM with zero sampled process swap. The original manifest passed before and after the experiment.
+
+At 512 tokens the median time covered by GPU kernels during the 15 decode intervals was 238.83 / 180.11 ms. Recorded idle time was 16.17 / 85.18 ms. The [per-request rows](full/activity.tsv) show both quantities and transfer volumes. These medians are computed separately. Device activity alone does not determine service throughput.
+
 ## Common 20 GiB host limit
 
 Both services ran under the same host memory limit with swap disabled for the test scope. The GPU was one RTX 5060 Ti with 16 GiB. Each cell gives MuxRT / Flare medians. The service client measured first token and the next 15 intervals in one run. Device spans use separate CUPTI runs. Each run alternated five fresh-process pairs, with two warmups per length before each measured request. The first service alternated by round.
@@ -20,4 +36,4 @@ The [activity breakdown](data/activity.tsv) counts time with any GPU kernel acti
 
 ## Verification
 
-See [reproduction steps](reproduce.md) and the raw [client](data/pairs/report.json) and [device](data/device/prefill.json) reports. Run `bash check.sh /path/to/q4-speed data` to recheck this archive.
+See [reproduction steps](reproduce.md) and the raw [client](data/pairs/report.json) and [device](data/device/prefill.json) reports. Run `bash check.sh /path/to/q4-speed data` to recheck the 20 GiB archive and substitute `full` for `data` to recheck the 22 GiB archive.

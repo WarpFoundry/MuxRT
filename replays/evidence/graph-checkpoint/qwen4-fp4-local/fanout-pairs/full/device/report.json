@@ -1,0 +1,81 @@
+{
+  "acceptance": "incomplete",
+  "buckets": [
+    {
+      "decode_15": {
+        "flare_ns": 279732454.0,
+        "latency_ratio": 0.8940629713275957,
+        "muxrt_ns": 250098429.0,
+        "throughput": {
+          "flare_tok_s": 53.622666178018804,
+          "muxrt_tok_s": 59.97638633707691,
+          "ratio": 1.1184894488081731
+        },
+        "within_reference": true
+      },
+      "prompt_tokens": 16,
+      "ttft": {
+        "flare_ns": 112718898.0,
+        "latency_ratio": 0.5850414985426845,
+        "muxrt_ns": 65945233.0,
+        "within_reference": true
+      }
+    },
+    {
+      "decode_15": {
+        "flare_ns": 359317025.0,
+        "latency_ratio": 0.7109435602167752,
+        "muxrt_ns": 255454125.0,
+        "throughput": {
+          "flare_tok_s": 41.7458649503179,
+          "muxrt_tok_s": 58.718957855935976,
+          "ratio": 1.4065814165263528
+        },
+        "within_reference": true
+      },
+      "prompt_tokens": 128,
+      "ttft": {
+        "flare_ns": 157040850.0,
+        "latency_ratio": 0.860437312966658,
+        "muxrt_ns": 135123807.0,
+        "within_reference": true
+      }
+    },
+    {
+      "decode_15": {
+        "flare_ns": 278300808.0,
+        "latency_ratio": 0.9399279106656421,
+        "muxrt_ns": 261582697.0,
+        "throughput": {
+          "flare_tok_s": 53.898514013656765,
+          "muxrt_tok_s": 57.34324239343705,
+          "ratio": 1.0639113794288924
+        },
+        "within_reference": true
+      },
+      "prompt_tokens": 512,
+      "ttft": {
+        "flare_ns": 279356506.0,
+        "latency_ratio": 1.0427793007978128,
+        "muxrt_ns": 291307182.0,
+        "within_reference": false
+      }
+    }
+  ],
+  "client_windows_within_reference": false,
+  "device_prefill": "unverified",
+  "different_output_samples": [
+    7,
+    9,
+    11,
+    12,
+    13,
+    15,
+    16,
+    18,
+    19,
+    20
+  ],
+  "reference": "local-flare",
+  "rounds": 5
+}

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[First-layer W4A16 replay](fused-order/) found unchanged expert outputs and partition sums despite 25,108 job moves at 256 tokens. Full-model repeatability remains open.
+
 [Eight-job expert groups](eight-routes/) increased first-step time at 128 and 512 tokens. The 224-job scheduler keeps groups of four.
 
 [Prefill workspace reuse](prefill-workspace/) cut launches from 6,814 to 3,481 for 512 tokens. All ten paired service requests reached the first token sooner. Short-input results were mixed.

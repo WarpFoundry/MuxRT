@@ -40,25 +40,40 @@ struct Kernel {
     std::array<unsigned,3> grid{},block{};
     unsigned shared=0;
     ~Kernel(){if(module)cuModuleUnload(module);}
-    void init(View body,View payload,View symbol,View call) {
+    void init(View body,View payload,View symbol,View call,View globals={}) {
         auto function=fields(body,10).at(number(call,1));
         for(auto mod:fields(body,9)) if(one(mod,1)==one(function,1)){
-            require(!module && fields(mod,3).empty(),"unexpected globals");
+            auto entries=fields(mod,3);
+            require(!module && entries.size()==(globals.empty()?0u:1u),"unexpected globals");
             auto res=fields(body,8).at(number(mod,2)),sl=one(res,3);
             auto off=number(sl,2),n=number(sl,3),size=number(res,4);
             require(number(res,2)==1 && off<=payload.size() && n<=payload.size()-off && size<=262144,"cubin range");
             std::string code(size,0);
             require(ZSTD_decompress(code.data(),size,payload.data()+off,n)==size,"bad cubin");
             check(cuModuleLoadData(&module,code.data()));
+            if(!globals.empty()){
+                auto entry=entries.at(0),use=one(entry,3),slice=one(use,1);
+                auto start=number(slice,2);
+                constexpr View expected("__CUDA_FTZ\0",11);
+                require(symbol=="_combine_norm_512" && one(entry,1)=="_$_str" &&
+                        fields(entry,4).empty() && number(entry,2)==expected.size() &&
+                        number(slice,3)==expected.size() && number(use,2)==3 &&
+                        globals.substr(start,expected.size())==expected,"unexpected global value");
+                size_t bytes=0;
+                CUdeviceptr dest{};
+                check(cuModuleGetGlobal(&dest,&bytes,module,"_$_str"));
+                require(bytes==expected.size(),"global size");
+                check(cuMemcpyHtoD(dest,globals.data()+start,bytes));
+            }
             check(cuModuleGetFunction(&fn,module,std::string(symbol).c_str()));
         }
-        auto dim=[](View v){
+        auto dim=[](View v,unsigned limit){
             std::array<unsigned,3> result{};
-            for(auto& n:result){auto x=varint(v);require(x>0 && x<=1024,"dimension");n=x;}
+            for(auto& n:result){auto x=varint(v);require(x>0 && x<=limit,"dimension");n=x;}
             require(v.empty(),"rank");
             return result;
         };
-        grid=dim(one(call,2));block=dim(one(call,3));shared=number(call,4);
+        grid=dim(one(call,2),globals.empty()?1024:2048);block=dim(one(call,3),1024);shared=number(call,4);
         require(fn && block[0]*block[1]*block[2]<=1024,"invalid launch");
         if(shared>49152) check(cuFuncSetAttribute(fn,CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,shared));
     }

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Residual merge trials](merge-policy/) reduced isolated BF16 differences but scored 238 and 245 versus 247 on development. Both increased distinct losses. Keep the uniform worker unchanged.
+
 [Full-vocabulary replay](job-order/) reversed MuxRT expert jobs without changing any of 274,145,280 FP32 scores. No development winner was tied. The 19 distinct losses remain.
 
 [Isolated scale reads](route-boundaries/guards.md) matched adjacent staging for all four GB206 W4A16 fused functions. The original activation reciprocal mismatch remains open.

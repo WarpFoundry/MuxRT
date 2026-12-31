@@ -1,0 +1,30 @@
+{
+  "pair": {
+    "questions": 384,
+    "mux_correct": 238,
+    "flare_correct": [
+      247,
+      240
+    ],
+    "flare_union": 257,
+    "mux_only": 7,
+    "lost_first": 21,
+    "lost_second": 18,
+    "lost_both": 13,
+    "lost_union": 26
+  },
+  "shared": {
+    "questions": 384,
+    "mux_correct": 245,
+    "flare_correct": [
+      247,
+      240
+    ],
+    "flare_union": 257,
+    "mux_only": 11,
+    "lost_first": 18,
+    "lost_second": 14,
+    "lost_both": 9,
+    "lost_union": 23
+  }
+}

@@ -106,12 +106,13 @@ struct KV {
         :fp8(packed),keys(capacity*512*(packed?1:2)),values(capacity*512*(packed?1:2)) {}
 };
 struct Full {
-    template<class T> void append(Work& w,KV& state,int pos,unsigned rows) const {
+    template<class T> void append(Work& w,KV& state,int pos,unsigned rows,unsigned queries) const {
         auto* keys=reinterpret_cast<T*>(state.keys.data());
         auto* values=reinterpret_cast<T*>(state.values.data());
         rotate_heads<<<dim3(2,rows),256>>>(w.second,k_norm,keys+pos*512,256,pos,1.e7f);
         cast_bf<<<2*rows,256>>>(w.third,values+pos*512);
-        attention<<<dim3(16,rows),256>>>(w.temp,w.first,keys,values,pos+1,w.context);
+        if (queries)
+            attention<<<dim3(16,queries),256>>>(w.temp,w.first,keys,values,pos+rows-queries+1,w.context);
     }
     Projection q,k,v,out;
     const B *q_norm,*k_norm;
@@ -119,13 +120,25 @@ struct Full {
         : q(l.mx(p+"q_proj",8192,2048)), k(l.mx(p+"k_proj",512,2048)),
           v(l.mx(p+"v_proj",512,2048)), out(l.mx(p+"o_proj",2048,4096)),
           q_norm(l.param<B>(p+"q_norm.weight",{256})), k_norm(l.param<B>(p+"k_norm.weight",{256})) {}
-    void apply(Work& w,KV& state,int pos,unsigned rows=1) const {
-        fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,
-            {{q,w.first},{k,w.second},{v,w.third}});
-        rotate_heads<<<dim3(16,rows),256>>>(w.first,q_norm,w.temp,512,pos,1.e7f);
-        if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos,rows);
-        else append<B>(w,state,pos,rows);
-        tile_project<Encoding::MXFP8>(out,w.context,w.result,w.scratch,rows);
+    void apply(Work& w,KV& state,int pos,unsigned rows,unsigned queries) const {
+        // Always append the entire span. In the terminal layer only the
+        // requested suffix needs a query, attention and output projection.
+        unsigned skip=rows-queries;
+        if (!skip) {
+            fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,
+                {{q,w.first},{k,w.second},{v,w.third}});
+        } else {
+            fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,{{k,w.second},{v,w.third}});
+            // K and V already rounded the same input into scratch.
+            if (queries) prepared_project<Encoding::MXFP8>(q,w.mixed+skip*q.cols,w.first,
+                                                           w.scratch+skip*q.cols,queries);
+        }
+        if (queries)
+            rotate_heads<<<dim3(16,queries),256>>>(w.first,q_norm,w.temp,512,pos+skip,1.e7f);
+        if (state.fp8) append<__nv_fp8_e4m3>(w,state,pos,rows,queries);
+        else append<B>(w,state,pos,rows,queries);
+        if (queries)
+            tile_project<Encoding::MXFP8>(out,w.context,w.result+skip*out.rows,w.scratch,queries);
     }
 };
 

@@ -24,11 +24,13 @@ cat >"$tmp/requests" <<'INPUT'
 {"input_ids":[760],"max_new_tokens":1,"step":33}
 {"input_ids":[760],"max_new_tokens":1,"step":1.5}
 {"input_ids":[760],"max_new_tokens":1,"step":0}
+{"input_ids":[760,6511,314,9338,369,11751,13,561,6511,314,9564,369,25358,13,561,760],"max_new_tokens":4,"step":8,"verify_recompute":true}
 INPUT
 "$tmp/stream" "$root" "$plan" 2048 "${opts[@]}" <"$tmp/requests" >"$tmp/out"
 jq -nce --slurpfile req "$tmp/requests" --slurpfile res "$tmp/out" '
   if ($res|length)!=($req|length) or $res[2].error!="invalid input ID"
-     or any($res[7:][]; .error!="invalid chunk")
+     or any($res[7:10][]; .error!="invalid chunk")
+     or $res[10].verified_positions!=4 or $res[10].verified_width!=248320
      or any(range(0;7)|select(.!=2); . as $i |
        ($res[$i].token_ids|length)!=$req[$i].max_new_tokens or
        ($req[$i].verify_recompute and ($res[$i].verified_positions!=$req[$i].max_new_tokens or $res[$i].verified_width!=248320)))

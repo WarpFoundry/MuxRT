@@ -194,7 +194,10 @@ private:
                 if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r,n);
                 layer.attn_mix.apply(w,x,n);
                 if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos,n);
-                else layer.full->apply(w,s.full_[full],pos,n);
+                else {
+                    unsigned queries=last ? unsigned(readout && r+n==rows) : n;
+                    layer.full->apply(w,s.full_[full],pos,n,queries);
+                }
                 // Attention has committed these rows to the sequence state.
                 // No later layer consumes unrequested final residuals.
                 if (last && (!readout || r+n<rows)) continue;

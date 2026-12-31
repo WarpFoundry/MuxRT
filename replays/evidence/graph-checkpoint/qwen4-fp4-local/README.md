@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Terminal queries](terminal-queries/) skip unused final-layer work while preserving all KV writes. The native 512-token probe improved in both run orders with identical full score digests.
+
 [Controlled repeats](request-order/) found identical MuxRT scores on all 246 repeats. Flare changed the winner in two of eight consecutive identical 297-token pairs. Accuracy and speed remain unverified.
 
 The [request-level graph audit](request-graphs/) joined 768 Flare answers to 1,562 observer events. All 37 changed answers occurred with identical graph sequences across two development passes. Of these, 31 had unique winners both times. MuxRT missed 21 distinct reference successes.

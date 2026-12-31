@@ -612,6 +612,7 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
 }
 
 #if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
+inline constexpr unsigned tensor_jobs=matrix_routes ? 32 : 8;
 #include "gate_replay.cuh"
 #endif
 
@@ -740,7 +741,7 @@ struct RoutedRows {
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
 #if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
         if (tensor) {
-            RouteGroups tiles(wave,count,matrix_routes ? 16 : 8);
+            RouteGroups tiles(wave,count,tensor_jobs);
             tensor_wave<false><<<dim3((width+63)/64,tiles.count,2),128>>>(wave,tiles,count,x,projections);
         }
         else
@@ -757,7 +758,7 @@ struct RoutedRows {
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
 #ifdef MUXRT_EXPERIMENTAL_MATRIX
         if (tensor) {
-            RouteGroups tiles(wave,count,16);
+            RouteGroups tiles(wave,count,tensor_jobs);
             tensor_wave<true><<<dim3((hidden+63)/64,tiles.count),128>>>(wave,tiles,count,intermediate,values.data());
         } else
 #endif

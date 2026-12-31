@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Partial tile carry](causal-carry/) passed 65 CUDA split schedules and 42 full-model histories. Development rose to 248/384 but missed 21 distinct Flare successes. The trial remains offline.
+
 [Recurrent gain precision](recurrent-gain/) reduced development accuracy from 247 to 241 out of 384. The first residual error decreased while distinct losses increased from 19 to 21. Keep the current worker.
 
 [First linear attention](first-path/) showed different recurrent outputs on all 420 rows with equal observed input prefixes. Convolution matched on all 860 equal input windows.

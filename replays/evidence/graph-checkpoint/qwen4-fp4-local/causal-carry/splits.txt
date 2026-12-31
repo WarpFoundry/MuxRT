@@ -1,0 +1,4 @@
+schedules 65
+output_words 266240
+state_words 524288
+additional_bytes_per_session 12840960

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# == 4 ]] || { echo 'expected MODEL LAYOUT DEVELOPMENT.json NEW_OUTPUT_DIR' >&2;exit 2; }
+trial=recurrent-gain
+if [[ ${1:-} == --causal-carry ]];then trial=causal-carry;shift;fi
+[[ $# == 4 ]] || { echo 'expected [--causal-carry] MODEL LAYOUT DEVELOPMENT.json NEW_OUTPUT_DIR' >&2;exit 2; }
 q=$(realpath -e "$1")
 layout=$(realpath -e "$2")
 panel=$(realpath -e "$3")
@@ -9,7 +11,7 @@ mkdir "$out"
 cd "$(dirname "$0")/../../../../.."
 mm=extensions/mixed-moe
 e=replays/evidence/graph-checkpoint/qwen4-fp4-local
-h=$e/recurrent-gain
+h=$e/$trial
 g=$(mktemp -d)
 trap 'find "$g" -depth -delete' EXIT
 export MUXRT_CACHE="$g/cache"
@@ -41,6 +43,6 @@ bash "$e/matrix-history/inputs.sh" >"$g/requests"
 cat "$g"/{speed,requests,input} >"$g/all"
 scope "$g/native.bin" "$q" "$layout" --execution "$g/plugin.json" "$gpu" <"$g/all" |gzip -n >"$out/stream.jsonl.gz"
 verify
-bash "$h/score.sh" "$out/stream.jsonl.gz" >"$out/score.json"
+bash "$e/recurrent-gain/score.sh" "$out/stream.jsonl.gz" >"$out/score.json"
 strip_time(){ gzip -dc "$1/stream.jsonl.gz"|jq -cS 'del(.ms,.elapsed_ms)'; }
 strip_time "$out"|cmp - <(strip_time "$h")

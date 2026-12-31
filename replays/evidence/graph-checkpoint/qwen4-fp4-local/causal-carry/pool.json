@@ -1,0 +1,10 @@
+{
+  "backed_bytes": 14931722240,
+  "backend": "cuda-private-async",
+  "driver_mib": 14368,
+  "high_water_bytes": 14918185120,
+  "peak_mib": 14848,
+  "pool_limit_bytes": 14931722240,
+  "sealed": true,
+  "used_bytes": 14918185120
+}

@@ -1,0 +1,434 @@
+{
+  "changed": 49,
+  "gained": 14,
+  "lost": 13,
+  "recovered_reference": [
+    853,
+    4832,
+    8381,
+    8697,
+    2464,
+    2343,
+    2515,
+    2682
+  ],
+  "new_reference_losses": [
+    333,
+    7392,
+    7207,
+    7540,
+    7823,
+    7768,
+    11122,
+    10794,
+    2576,
+    2145
+  ],
+  "missed_by_both": [
+    379,
+    838,
+    571,
+    795,
+    7490,
+    7467,
+    4988,
+    8948,
+    8439,
+    11095,
+    11080
+  ],
+  "changes": [
+    {
+      "id": 393,
+      "correct": 41,
+      "control": 38,
+      "trial": 37,
+      "first": 37,
+      "second": 38
+    },
+    {
+      "id": 838,
+      "correct": 36,
+      "control": 40,
+      "trial": 32,
+      "first": 36,
+      "second": 32
+    },
+    {
+      "id": 619,
+      "correct": 40,
+      "control": 32,
+      "trial": 40,
+      "first": 32,
+      "second": 32
+    },
+    {
+      "id": 715,
+      "correct": 38,
+      "control": 40,
+      "trial": 41,
+      "first": 41,
+      "second": 41
+    },
+    {
+      "id": 186,
+      "correct": 35,
+      "control": 40,
+      "trial": 32,
+      "first": 32,
+      "second": 32
+    },
+    {
+      "id": 571,
+      "correct": 35,
+      "control": 34,
+      "trial": 1856,
+      "first": 35,
+      "second": 38
+    },
+    {
+      "id": 839,
+      "correct": 37,
+      "control": 32,
+      "trial": 36,
+      "first": 32,
+      "second": 36
+    },
+    {
+      "id": 853,
+      "correct": 40,
+      "control": 36,
+      "trial": 40,
+      "first": 40,
+      "second": 40
+    },
+    {
+      "id": 333,
+      "correct": 33,
+      "control": 33,
+      "trial": 38,
+      "first": 33,
+      "second": 34
+    },
+    {
+      "id": 450,
+      "correct": 39,
+      "control": 33,
+      "trial": 39,
+      "first": 33,
+      "second": 33
+    },
+    {
+      "id": 7044,
+      "correct": 34,
+      "control": 34,
+      "trial": 36,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 7380,
+      "correct": 37,
+      "control": 36,
+      "trial": 33,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 7075,
+      "correct": 37,
+      "control": 36,
+      "trial": 34,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 7392,
+      "correct": 33,
+      "control": 33,
+      "trial": 1856,
+      "first": 33,
+      "second": 33
+    },
+    {
+      "id": 7068,
+      "correct": 35,
+      "control": 35,
+      "trial": 3680,
+      "first": 340,
+      "second": 340
+    },
+    {
+      "id": 7207,
+      "correct": 34,
+      "control": 34,
+      "trial": 39,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 7540,
+      "correct": 38,
+      "control": 38,
+      "trial": 36,
+      "first": 38,
+      "second": 36
+    },
+    {
+      "id": 7031,
+      "correct": 38,
+      "control": 32,
+      "trial": 36,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 5042,
+      "correct": 41,
+      "control": 39,
+      "trial": 41,
+      "first": 39,
+      "second": 39
+    },
+    {
+      "id": 4960,
+      "correct": 34,
+      "control": 32,
+      "trial": 33,
+      "first": 32,
+      "second": 32
+    },
+    {
+      "id": 4832,
+      "correct": 35,
+      "control": 39,
+      "trial": 35,
+      "first": 35,
+      "second": 39
+    },
+    {
+      "id": 4862,
+      "correct": 41,
+      "control": 32,
+      "trial": 33,
+      "first": 32,
+      "second": 33
+    },
+    {
+      "id": 7919,
+      "correct": 39,
+      "control": 38,
+      "trial": 37,
+      "first": 38,
+      "second": 37
+    },
+    {
+      "id": 8381,
+      "correct": 40,
+      "control": 33,
+      "trial": 40,
+      "first": 40,
+      "second": 40
+    },
+    {
+      "id": 8697,
+      "correct": 40,
+      "control": 35,
+      "trial": 40,
+      "first": 40,
+      "second": 40
+    },
+    {
+      "id": 8394,
+      "correct": 33,
+      "control": 37,
+      "trial": 38,
+      "first": 37,
+      "second": 37
+    },
+    {
+      "id": 8009,
+      "correct": 39,
+      "control": 34,
+      "trial": 35,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 7823,
+      "correct": 35,
+      "control": 35,
+      "trial": 38,
+      "first": 38,
+      "second": 35
+    },
+    {
+      "id": 8578,
+      "correct": 34,
+      "control": 35,
+      "trial": 34,
+      "first": 35,
+      "second": 35
+    },
+    {
+      "id": 7768,
+      "correct": 36,
+      "control": 36,
+      "trial": 38,
+      "first": 38,
+      "second": 36
+    },
+    {
+      "id": 8494,
+      "correct": 41,
+      "control": 41,
+      "trial": 36,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 8466,
+      "correct": 34,
+      "control": 35,
+      "trial": 38,
+      "first": 38,
+      "second": 35
+    },
+    {
+      "id": 8522,
+      "correct": 37,
+      "control": 33,
+      "trial": 32,
+      "first": 32,
+      "second": 32
+    },
+    {
+      "id": 7763,
+      "correct": 34,
+      "control": 39,
+      "trial": 41,
+      "first": 41,
+      "second": 41
+    },
+    {
+      "id": 8280,
+      "correct": 37,
+      "control": 33,
+      "trial": 36,
+      "first": 36,
+      "second": 36
+    },
+    {
+      "id": 8576,
+      "correct": 39,
+      "control": 34,
+      "trial": 33,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 10821,
+      "correct": 39,
+      "control": 33,
+      "trial": 559,
+      "first": 32,
+      "second": 32
+    },
+    {
+      "id": 11146,
+      "correct": 34,
+      "control": 37,
+      "trial": 34,
+      "first": 37,
+      "second": 37
+    },
+    {
+      "id": 11273,
+      "correct": 34,
+      "control": 37,
+      "trial": 40,
+      "first": 37,
+      "second": 40
+    },
+    {
+      "id": 11122,
+      "correct": 35,
+      "control": 35,
+      "trial": 36,
+      "first": 35,
+      "second": 35
+    },
+    {
+      "id": 10794,
+      "correct": 34,
+      "control": 34,
+      "trial": 38,
+      "first": 34,
+      "second": 32
+    },
+    {
+      "id": 2576,
+      "correct": 34,
+      "control": 34,
+      "trial": 33,
+      "first": 33,
+      "second": 34
+    },
+    {
+      "id": 2464,
+      "correct": 38,
+      "control": 32,
+      "trial": 38,
+      "first": 38,
+      "second": 38
+    },
+    {
+      "id": 2145,
+      "correct": 34,
+      "control": 34,
+      "trial": 38,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 2492,
+      "correct": 32,
+      "control": 36,
+      "trial": 34,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 2574,
+      "correct": 36,
+      "control": 34,
+      "trial": 36,
+      "first": 34,
+      "second": 34
+    },
+    {
+      "id": 2343,
+      "correct": 32,
+      "control": 41,
+      "trial": 32,
+      "first": 32,
+      "second": 41
+    },
+    {
+      "id": 2515,
+      "correct": 33,
+      "control": 39,
+      "trial": 33,
+      "first": 33,
+      "second": 33
+    },
+    {
+      "id": 2682,
+      "correct": 39,
+      "control": 36,
+      "trial": 39,
+      "first": 36,
+      "second": 39
+    }
+  ]
+}

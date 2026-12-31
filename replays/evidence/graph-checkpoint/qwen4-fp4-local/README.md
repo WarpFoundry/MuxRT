@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Deferring restored experts](deferred-restores/) preserved cache access order and output scores but slowed every paired development request. The original dispatch order remains in use.
+
 [Route packing replay](route-order/) found that the 256-row reference packer moved jobs on fixed input. Replaying those orders inside native experts preserved every output score on both tested prefixes.
 
 [Route coefficients in launch arguments](route-coefficients/) removed a blocking prefill copy. Both service pairs reduced TTFT at all three lengths. Pooled 512-token decode fell by 0.54%.

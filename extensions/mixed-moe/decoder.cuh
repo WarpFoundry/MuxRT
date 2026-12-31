@@ -196,7 +196,7 @@ private:
                 B* x=residual_.data()+r*8192;
                 int pos=int(s.position_+r);
                 if (i==1) ple_->apply(w,x,s.taps_.data(),pos,lookup,r,n);
-                layer.attn_mix.apply(w,x,n);
+                layer.attn_mix.prefill(w,x,n,r,rows);
                 if (layer.linear) layer.linear->apply(w,s.linear_[linear],pos,n);
                 else {
                     unsigned queries=last ? unsigned(readout && r+n==rows) : n;
@@ -207,7 +207,7 @@ private:
                 if (last && (!readout || r+n<rows)) continue;
                 unsigned skip=last ? n-1 : 0;
                 inject<<<dim3(32,n-skip),256>>>(x+skip*8192,w.result+skip*2048,w.gains+skip*4,2048,4);
-                layer.mlp_mix.apply(w,x+skip*8192,n-skip,inputs_.data()+(r+skip)*2048,gains_.data()+(r+skip)*4);
+                layer.mlp_mix.prefill(w,x+skip*8192,n-skip,r+skip,rows,inputs_.data()+(r+skip)*2048,gains_.data()+(r+skip)*4);
             }
             if (layer.linear) ++linear; else ++full;
             if (last && !readout) break;

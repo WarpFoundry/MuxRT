@@ -1,4 +1,7 @@
 #pragma once
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+#include "matrix/prepare.cuh"
+#endif
 #include "layout.hpp"
 #include <muxrt/program_memory.hpp>
 #include <cuda_bf16.h>
@@ -488,10 +491,19 @@ inline void prepared_project(Projection p,const __nv_bfloat16* in,float* out,flo
     else matvec<kind><<<dim3(p.rows,rows),128>>>(p,in,scratch,out);
     checked(cudaGetLastError());
 }
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+#include "matrix/mx_span.cuh"
+#endif
 
 template<Encoding kind>
 inline void tile_project(Projection p,const __nv_bfloat16* in,float* out,float* scratch,unsigned rows) {
     if (p.encoding!=kind || !valid_span(rows)) throw std::invalid_argument("invalid projection tile");
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+    if constexpr (kind==Encoding::MXFP8) {
+        if (rows>=128 && mx_span::eligible(p))
+            return mx_span::apply(p,mx_span::pack(in,scratch,rows*p.cols),out,rows);
+    }
+#endif
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*p.cols+127)/128,128>>>(in,scratch,rows*p.cols);
     prepared_project<kind>(p,in,out,scratch,rows);
@@ -562,6 +574,17 @@ inline void fanout(const __nv_bfloat16* in,float* scratch,unsigned rows,const Ta
         }
         else blocks+=t.p.rows;
     }
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+    if constexpr (kind==Encoding::MXFP8) {
+        bool aligned=true;
+        for (auto t:targets) aligned &=mx_span::eligible(t.p);
+        if (rows>=128 && aligned) {
+            auto packed=mx_span::pack(in,scratch,rows*cols);
+            for (auto t:targets) mx_span::apply(t.p,packed,t.out,rows);
+            return;
+        }
+    }
+#endif
     if constexpr (kind==Encoding::MXFP8)
         mx_activation<<<(rows*cols+127)/128,128>>>(in,scratch,rows*cols);
     if (rows>=tile_rows) {

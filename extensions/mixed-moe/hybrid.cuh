@@ -51,7 +51,30 @@ struct Loader {
     }
 };
 
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+#include "matrix/norm.cuh"
+#include "matrix/partition.cuh"
+#endif
 struct Mixer {
+    void prefill(Work& w,const B* state,unsigned rows,unsigned first,unsigned grant,
+                 B* mixed=nullptr,float* gains=nullptr) const {
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+        if (rows<128) return apply(w,state,rows,mixed,gains);
+        paired_norm<<<dim3(4,rows),256>>>(state,norm,w.norm,2048);
+        if (grant<=128) {
+            matrix<8192,4>(down,w.norm,w.first,rows,first);
+            matrix<8192,4>(gate,w.norm,gains ? gains : w.gains,rows,first);
+        } else {
+            matrix<8192,3>(down,w.norm,w.first,rows,first);
+            matrix<8192,3>(gate,w.norm,gains ? gains : w.gains,rows,first);
+        }
+        shrink_gate<<<rows,256>>>(w.first,w.bottleneck,4);
+        matrix<256,1>(up,w.bottleneck,w.second,rows);
+        merge_groups<<<dim3(8,rows),256>>>(w.norm,w.second,mixed ? mixed : w.mixed,2048,4);
+#else
+        apply(w,state,rows,mixed,gains);
+#endif
+    }
     const float* norm;
     Projection down,up,gate;
     Mixer(Loader l,const std::string& p,bool residual=true)
@@ -130,9 +153,14 @@ struct Full {
                 {{q,w.first},{k,w.second},{v,w.third}});
         } else {
             fanout<Encoding::MXFP8>(w.mixed,w.scratch,rows,{{k,w.second},{v,w.third}});
-            // K and V already rounded the same input into scratch.
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+            // The packed K and V input cannot feed the scalar query directly.
+            if (queries) tile_project<Encoding::MXFP8>(q,w.mixed+skip*q.cols,w.first,
+                                                           w.scratch,queries);
+#else
             if (queries) prepared_project<Encoding::MXFP8>(q,w.mixed+skip*q.cols,w.first,
                                                            w.scratch+skip*q.cols,queries);
+#endif
         }
         if (queries)
             rotate_heads<<<dim3(16,queries),256>>>(w.first,q_norm,w.temp,512,pos+skip,1.e7f);

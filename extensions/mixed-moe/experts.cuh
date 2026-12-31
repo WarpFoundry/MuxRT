@@ -8,6 +8,11 @@
 #include <array>
 
 namespace mixed_moe {
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+inline constexpr bool matrix_routes=true;
+#else
+inline constexpr bool matrix_routes=false;
+#endif
 struct Expert {
     Projection gate, up, down;
     // Only the two packed byte ranges move. Dimensions, encoding and
@@ -383,9 +388,16 @@ public:
     }
 };
 
-__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width,bool rounded) {
+__global__ void swiglu(const float* gate, const float* up, __nv_bfloat16* mid, unsigned width,bool rounded,bool routed=false) {
     unsigned i=blockIdx.x*blockDim.x+threadIdx.x;
     if (i>=width) return;
+    if (matrix_routes && routed && !rounded) {
+        float g=float(__float2bfloat16(gate[i]));
+        float u=float(__float2bfloat16(up[i]));
+        float a=g*(1.f/(1.f+expf(-g)));
+        mid[i]=__float2bfloat16(float(__float2bfloat16(a))*u);
+        return;
+    }
     float act=gate[i]/(1.f+expf(-gate[i]));
     mid[i]=__float2bfloat16(rounded ? float(__float2bfloat16(act))*float(__float2bfloat16(up[i])) : act*up[i]);
 }
@@ -399,15 +411,17 @@ struct Route {
     float probability;
 };
 
-// The upper half orders rounded BF16 scores. The lower half reverses
-// expert IDs so a maximum breaks ties toward the smallest ID. Both
-// signed zeros compare equal. Reserve UINT32_MAX for any nonfinite input.
+// BF16 score in the upper half. Matrix routing favors larger IDs on ties,
+// default routing favors smaller IDs. Both signed zeros compare equal.
+__host__ __device__ constexpr unsigned route_id(unsigned id) {
+    return matrix_routes ? id : 0xffff-id;
+}
 __device__ inline unsigned rank_key(float value,unsigned expert) {
     unsigned bits=__float_as_uint(float(__float2bfloat16(value)))>>16;
     if ((bits&0x7fff)>=0x7f80) return UINT32_MAX;
     if (bits==0x8000) bits=0;
     unsigned ordered=bits^((bits&0x8000) ? 0xffff : 0x8000);
-    return (ordered<<16)|(0xffff-expert);
+    return (ordered<<16)|route_id(expert);
 }
 
 inline float rank_score(unsigned key) {
@@ -489,7 +503,7 @@ struct RouteGroups {
     bool aligned=true;
     uint8_t start[SlabWave::limit+1]{};
     template<unsigned N>
-#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+#if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
     RouteGroups(const Wave<N>& wave,unsigned n,unsigned max_jobs=width) {
 #else
     RouteGroups(const Wave<N>& wave,unsigned n) {
@@ -597,7 +611,7 @@ __global__ void grouped_wave(const __grid_constant__ Wave<N> wave,RouteGroups gr
     }
 }
 
-#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+#if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
 #include "gate_replay.cuh"
 #endif
 
@@ -617,8 +631,14 @@ __global__ void reduce_routes(const float* values,const float* weights,float* ou
     if (j>=hidden) return;
     size_t row=blockIdx.y;
     float sum=0;
-    for (size_t i=row*k;i<(row+1)*k;++i)
-        sum=fmaf(weights[i],values[i*hidden+j],sum);
+    for (size_t i=row*k;i<(row+1)*k;++i) {
+        if constexpr (matrix_routes) {
+            float w=float(__float2bfloat16(weights[i]));
+            float v=float(__float2bfloat16(values[i*hidden+j]));
+            sum+=float(__float2bfloat16(w*v));
+        } else sum=fmaf(weights[i],values[i*hidden+j],sum);
+    }
+    if constexpr (matrix_routes) sum=float(__float2bfloat16(sum));
     out[row*hidden+j]=fmaf(weights[size_t(gridDim.y)*k+row],out[row*hidden+j],sum);
 }
 
@@ -709,7 +729,7 @@ struct RoutedRows {
                           wide ? reinterpret_cast<__nv_bfloat16*>(pair.data()) : mid.data();
         const unsigned size=count*width;
         RouteGroups groups(wave,count);
-#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+#if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
         const bool tensor=groups.aligned && slab && !a4 && hidden%16==0 && width%128==0 && reinterpret_cast<uintptr_t>(x)%8==0;
 #endif
         // All jobs share the input base. Check vector alignment once
@@ -718,9 +738,9 @@ struct RoutedRows {
             reinterpret_cast<uintptr_t>(intermediate)%8==0 && hidden%4==0 && width%4==0));
         if constexpr (a4)
             round_wave<false><<<dim3((hidden+127)/128,count,2),128>>>(wave,x,rounded.data());
-#ifdef MUXRT_EXPERIMENTAL_GATE_REPLAY
+#if defined(MUXRT_EXPERIMENTAL_GATE_REPLAY) || defined(MUXRT_EXPERIMENTAL_MATRIX)
         if (tensor) {
-            RouteGroups tiles(wave,count,8);
+            RouteGroups tiles(wave,count,matrix_routes ? 16 : 8);
             tensor_wave<false><<<dim3((width+63)/64,tiles.count,2),128>>>(wave,tiles,count,x,projections);
         }
         else
@@ -732,9 +752,15 @@ struct RoutedRows {
         if (tensor) repair_gate<<<dim3(width/128,count),128>>>(wave,x,projections,intermediate,width,count);
         else
 #endif
-        swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4);
+        swiglu<<<(size+127)/128,128>>>(projections,projections+size,intermediate,size,a4,true);
         if constexpr (a4)
             round_wave<true><<<dim3((width+127)/128,count),128>>>(wave,intermediate,rounded.data());
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+        if (tensor) {
+            RouteGroups tiles(wave,count,16);
+            tensor_wave<true><<<dim3((hidden+63)/64,tiles.count),128>>>(wave,tiles,count,intermediate,values.data());
+        } else
+#endif
         if (grouped)
             project_groups<true,a4>(wave,groups,count,intermediate,values.data());
         else project_wave<true,a4><<<dim3(quad_grid(hidden),count),128>>>(wave,intermediate,rounded.data(),values.data());
@@ -895,7 +921,7 @@ private:
         std::vector<unsigned> order(count_);
         std::iota(order.begin(),order.end(),0);
         std::partial_sort(order.begin(),order.begin()+k_,order.end(),[&](unsigned a,unsigned b) {
-            return logits[a]==logits[b] ? a<b : logits[a]>logits[b];
+            return logits[a]==logits[b] ? route_id(a)>route_id(b) : logits[a]>logits[b];
         });
         std::vector<Route> routes;
         float total=0;
@@ -904,7 +930,7 @@ private:
             routes.push_back({order[i],p});
             total+=p;
         }
-        for (auto& r : routes) r.probability=float(__float2bfloat16(r.probability/total));
+        for (auto& r : routes) r.probability=matrix_routes ? r.probability/total : float(__float2bfloat16(r.probability/total));
         shared_gain=1.f/(1.f+std::exp(-shared));
         return routes;
     }
@@ -971,7 +997,7 @@ public:
             float total=0;
             for (unsigned rank=0;rank<k_;++rank) {
                 float p=std::exp(rank_score(keys[rank])-peak);
-                unsigned id=0xffff-(keys[rank]&0xffff);
+                unsigned id=route_id(keys[rank]&0xffff);
                 observe(id);
                 if (single) order[rank]={id,rank};
                 else work.append(id,slot_index);
@@ -979,14 +1005,14 @@ public:
                 total+=p;
             }
             for (size_t j=i*k_;j<slot_index;++j)
-                weights[j]=float(__float2bfloat16(weights[j]/total));
+                weights[j]=matrix_routes ? weights[j]/total : float(__float2bfloat16(weights[j]/total));
             gains[i]=1.f/(1.f+std::exp(-rank_score(keys[k_])));
         }
         if (single) std::sort(order,order+k_);
         // Pass bounded weights with the reduction launch so dispatch can overlap
         // the shared branch. Larger shapes keep the workspace transfer.
         const bool inline_weights=weights.size()<=BatchWeights::capacity;
-        if (!inline_weights)
+        if (!matrix_routes && !inline_weights)
             checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
         const bool retain=cache_.retention()!=0;
         auto dispatch=[&](auto wave) {
@@ -1038,11 +1064,17 @@ public:
                 if (a4 && (!(expert.gate.input_gain>0) || !(expert.up.input_gain>0) || !(expert.down.input_gain>0)))
                     throw std::invalid_argument("A4 requires calibrated NVFP4");
                 if (a4) for (auto p : {&expert.gate,&expert.up,&expert.down}) p->global/=p->input_gain;
+                // Only the transient launch descriptor changes. Combine the original
+                // down scale with the probability before rounding the route product.
+                const float scale=expert.down.global;
+                if constexpr (matrix_routes) expert.down.global=1.f;
                 if (single) {
+                    if constexpr (matrix_routes) weights[order[j].second]*=scale;
                     wave.jobs[pending++]={expert,0,order[j].second};
                     continue;
                 }
                 for (size_t slot=work.queues[id].first;slot!=RouteQueues::end;slot=work.next[slot]) {
+                    if constexpr (matrix_routes) weights[slot]*=scale;
                     wave.jobs[pending++]={expert,slot/k_,slot};
                     if (pending==Batch::limit) flush();
                 }
@@ -1053,6 +1085,8 @@ public:
         if (!scratch.prefer_wide(rows,count_,a4)) dispatch(ExpertWave{});
         else if (scratch.borrowed && (retain || cache_.replaceable()>=SlabWave::limit)) dispatch(SlabWave{});
         else dispatch(PrefillWave{});
+        if (matrix_routes && !inline_weights)
+            checked(cudaMemcpy(scratch.weights.data(),weights.data(),weights.size()*sizeof(float),cudaMemcpyHostToDevice));
         if (single) {
             // Launch arguments carry one row directly, avoiding a blocking
             // H2D between the independent shared and routed branches.

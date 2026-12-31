@@ -45,6 +45,9 @@ inline Execution execution(const nlohmann::json& options) {
         auto calibrated=routing;
         calibrated["prefill_activation"]="nvfp4_except_last_layer";
         profile.a4_prefill=plan.at("routing")==calibrated;
+#ifdef MUXRT_EXPERIMENTAL_MATRIX
+        if (profile.a4_prefill) throw std::invalid_argument("matrix mode requires BF16 expert activations");
+#endif
         profile.fp8_kv=state==Json{{"linear_attention","fp32"},{"full_attention","float8_e4m3fn"},{"kv_scale",1}};
         Json graph=Json::array();
         for (unsigned i=0;i<40;++i) {

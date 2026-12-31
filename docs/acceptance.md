@@ -1,5 +1,7 @@
 # 需求、实现与提交对照
 
+**Qwen4 第一层对照（2026-12-31）**　[独立复放](../replays/evidence/graph-checkpoint/qwen4-fp4-local/first-mix/)覆盖 3,072 个输入位置。嵌入与四组复制结果一致，首个观测差异出现在分组归一化。调整求和顺序消除了该处 91 个 BF16 差异，但应用到全部混合层后开发集答对数从 245 降至 240，未进入默认路径。
+
 **Qwen4 联合预填充试验（2026-12-31）**　[投影、路由专家和末层输入精度联合测试](../replays/evidence/graph-checkpoint/qwen4-fp4-local/joint-prefill/)中，开发集答对数从 245 降至 236。两次 Flare 都答对而 MuxRT 答错的题从 9 增至 15。该方案未通过精度门槛，未进入默认路径，未运行留出集。
 
 **Qwen4 分组专家预填充（2026-12-31）**　[两组交叉实测](../replays/evidence/graph-checkpoint/qwen4-fp4-local/grouped-strides/)中，512 Token 热启动首字延迟中位数分别由 670.51 降至 644.93 毫秒、由 670.63 降至 644.41 毫秒。解码吞吐一降一升。768 题答案、开发集全词表分数和 5 组断点续推与旧版一致。与 Flare 的速度和逐题精度验收仍未通过。

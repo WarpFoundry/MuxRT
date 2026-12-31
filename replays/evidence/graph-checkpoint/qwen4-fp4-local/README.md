@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [independent graph prefix replay](first-mix/) found 91 differences in the first grouped normalization across 3,072 positions. Reordering the reduction removed all observed differences at this boundary. Applying the change to every mixer cost five net development answers, so the worker remains unchanged.
+
 The [joint Tensor Core trial](joint-prefill/) lost 22 correct development answers and gained 13. Misses on questions both Flare passes got right rose from 9 to 15. The default worker is unchanged.
 
 The [grouped expert replay](grouped-strides/) reduced warm 512-token TTFT in all 20 pairs. Medians fell from about 671 to 644–645 ms with the host input cache. All 768 MuxRT answers were unchanged. Decode gains did not repeat across series.

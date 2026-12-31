@@ -1,0 +1,4 @@
+--- a/stream.cu
++++ b/stream.cu
+@@ -58,0 +59 @@
++    std::cerr<<"Host pinned "<<model.cache().pinned_bytes()<<" total "<<model.cache().host_bytes()<<"\n";

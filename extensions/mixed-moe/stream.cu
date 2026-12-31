@@ -56,6 +56,7 @@ int main(int argc,char** argv) try {
         load.reset();
         std::cerr<<pool.ready(Json{{domain,peak}})<<std::endl;
     }
+    std::cerr<<"Host pinned "<<model.cache().pinned_bytes()<<" total "<<model.cache().host_bytes()<<"\n";
     std::cerr<<"Ready "<<elapsed(started)<<" ms\n";
     std::string line;
     while (std::getline(std::cin,line)) try {

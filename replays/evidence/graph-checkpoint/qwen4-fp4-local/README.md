@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Page-locked preloaded experts](pinned-preload/) reduced service TTFT in 30 of 30 pairs. At 512 tokens the median fell from 608.06 to 559.32 ms. The 128-token decode median fell 4.8%. Keep this profile opt-in.
+
 [Host route workspace](route-workspace/) reuses queues across layers. Development first steps fell from 489.63 to 481.37 ms on a 24-question subset. All score digests matched. Decode results were mixed.
 
 [First-layer router replay](router-order/) isolated 975 top-eight membership changes on tied scores. Three development trials scored 233, 238 and 238 out of 384 against 245 for native. Production remains unchanged.

@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+[Expert restore counts](restore-counts/) distinguish host transfers from fresh file loads. Across 24 distinct development prompts the median restored payload was 2,661 MiB despite zero new loads.
+
 A [combined prefill trial](aligned-prefill/) reduced the fixed 512-token first step but lost 13 net development answers and increased median time across distinct questions. Production dispatch is unchanged.
 
 [Terminal queries](terminal-queries/) skip unused final-layer work while preserving all KV writes. The native 512-token probe improved in both run orders with identical full score digests.

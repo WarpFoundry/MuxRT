@@ -78,8 +78,10 @@ int main(int argc,char** argv) try {
         Json result=Json::object();
         auto begin=Clock::now();
         auto loads=model.cache().loads(),hits=model.cache().hits();
+        size_t prefill_restores=0,decode_restores=0;
         session.reset();
         for (unsigned i=0;i<count;++i) {
+            const auto restores=model.cache().restores();
             auto start=Clock::now();
             std::vector<float> scores;
             for (size_t j=0;j<ids.size();j+=step) {
@@ -87,6 +89,9 @@ int main(int argc,char** argv) try {
                 scores=model.forward(session,ids.data()+j,std::min(step,ids.size()-j),a4 && i==0,emit);
                 if (!emit && !scores.empty()) throw std::runtime_error("unexpected intermediate logits");
             }
+            // Count only requested work, excluding the verification replay.
+            // A host-backed miss transfers weights even when loads stays zero.
+            (i ? decode_restores : prefill_restores)+=model.cache().restores()-restores;
             if (verify) {
                 reference->reset();
                 // Preserve the prompt boundary when replaying A16 decode history.
@@ -118,6 +123,10 @@ int main(int argc,char** argv) try {
         result["loads"]=model.cache().loads()-loads;
         result["hits"]=model.cache().hits()-hits;
         result["expert_bytes"]=model.cache().allocated();
+        if (installed && !raw) {
+            result["host_restores"]={{"prefill",prefill_restores},{"decode",decode_restores},
+                                     {"slot_bytes",model.cache().slot_bytes()}};
+        }
         if (!raw) std::cout<<result<<std::endl;
     } catch(const std::exception& e) {
         if (raw) throw;

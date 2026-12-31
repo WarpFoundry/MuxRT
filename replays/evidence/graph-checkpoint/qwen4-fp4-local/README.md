@@ -1,5 +1,7 @@
 # Qwen4 FP4-Local · matched comparison pending
 
+The [first mixer replay](mixer-stages/) matched all tested BF16 boundaries for three graph sizes. Different Flare graph sizes changed the merged activation for 127 of 3,072 positions. Extending this dispatch to all residual mixers lost five net development answers. The default worker is unchanged.
+
 The [independent graph prefix replay](first-mix/) found 91 differences in the first grouped normalization across 3,072 positions. Reordering the reduction removed all observed differences at this boundary. Applying the change to every mixer cost five net development answers, so the worker remains unchanged.
 
 The [joint Tensor Core trial](joint-prefill/) lost 22 correct development answers and gained 13. Misses on questions both Flare passes got right rose from 9 to 15. The default worker is unchanged.
